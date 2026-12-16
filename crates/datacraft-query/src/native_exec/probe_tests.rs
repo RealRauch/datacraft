@@ -180,6 +180,31 @@ fn probing_drives_an_inner_join_from_the_smaller_side() {
 }
 
 #[test]
+fn a_partner_no_larger_than_the_driving_side_is_scanned_once() {
+    let a = table("A");
+    let b = table("B");
+    let mut source = FakeSource::new()
+        .with_estimate("A", 2)
+        .with_estimate("B", 2)
+        .with_rows("A", rows(&[1, 2]))
+        .with_rows("B", rows(&[1, 2]));
+    let native = joined_query("A", "B", NativeJoinKind::Inner);
+    let result = run_with_source(&native, &[&a, &b], &mut source).expect("the small join runs");
+    assert_eq!(
+        result.rows,
+        vec![
+            vec![FieldValue::Integer(1), FieldValue::Integer(1)],
+            vec![FieldValue::Integer(2), FieldValue::Integer(2)],
+        ]
+    );
+    assert_eq!(source.scans, ["A", "B"]);
+    assert_eq!(
+        source.probe_calls, 0,
+        "no index probes for an equal-size partner"
+    );
+}
+
+#[test]
 fn a_missing_index_falls_back_to_the_full_scan() {
     let large = table("Large");
     let small = table("Small");
