@@ -1,4 +1,4 @@
-# BACKLOG.md — Open items (As of: 2026-12-16T21:52)
+# BACKLOG.md — Open items (As of: 2026-12-16T22:55)
 
 > **This file contains only OPEN items.** Completed items are moved to `docs/archive/BACKLOG_ARCHIVE.md` unchanged after completion; this file keeps only a one-liner per item in the Done Index (below). Findings/fix-ideas/decisions are not deleted — moved to the archive.
 > Legend: 🔴 critical · 🟠 high · 🟡 medium · 🟢 low · 🔵 test gap
@@ -72,6 +72,7 @@
 - **Approach:** Route every close intent through one guard: when the intent touches a tab with `has_staged_edits`, raise the existing `DialogRequest::Confirm` (apply or discard, with cancel that keeps the tab) before dispatching; add the same guard to the viewport close request so the application does not exit silently.
 - **Acceptance:** Closing a tab with staged edits asks and a cancel keeps the tab and its batch; the same holds for close-others/left/right/all and the window close; kittest pins each path; no close path bypasses the guard.
 - **Found:** Usability desk pass, phase 155.4 (rules R16/R21), 2026-12-09.
+- **Packaged:** phase 156 (2026-12-16, step 156.1)
 
 ### [ ] M182 — Context menus are pointer-only — no keyboard path opens them (R11) — 🟡
 - **Location:** `crates/datacraft-ui/src/nav/nav_pane.rs`, `crates/datacraft-ui/src/nav/nav_groups.rs`, `crates/datacraft-ui/src/datasheet/header.rs`, `crates/datacraft-ui/src/datasheet/grid_cells.rs`, `crates/datacraft-ui/src/datasheet/selector.rs`, `crates/datacraft-ui/src/layout/workspace.rs` (all `context_menu` call sites).
@@ -79,6 +80,7 @@
 - **Approach:** Add one `open_context_at_focus` seam that records the focused surface's anchor and opens the same menu on Shift+F10 or the Menu key; where a command has no other path, add a shortcut instead of keeping a menu-only affordance. The pointer path stays unchanged.
 - **Acceptance:** With the keyboard only, every menu command is reachable at the focused navigation row, datasheet header/cell/row selector and tab; a kittest presses Shift+F10 and asserts the menu opens; the F1 page lists any new shortcut.
 - **Found:** Usability desk pass, phase 155.4 (rule R11), 2026-12-09.
+- **Packaged:** phase 156 (2026-12-16, step 156.2)
 
 ### [ ] M183 — 1M open still pays a structural page scan for MSysQueries (no usage map) - ~40 ms of ~50 ms — 🟡
 - **Location:** `crates/datacraft-jet/src/jet/catalog.rs` (native-query read), `crates/datacraft-jet/src/jet/reader.rs` (`page_counts` fallback), `crates/datacraft-jet/src/port_adapter.rs` (open).
@@ -86,6 +88,7 @@
 - **Approach:** Decide between (a) a lazy native-query load (the snapshot names that queries materialise on first access - a product/snapshot change), (b) the ADR-12 page directory persisting the owner page lists with the fingerprint, so 154.3 closes it, or (c) a shared per-session owner index (fixes repeat scans, not the first). Record the choice in an ADR before building.
 - **Acceptance:** 1M cold open work falls to the low single-digit milliseconds (end-to-end well under 20 ms) with identical native-query and snapshot results; benchmarks re-measured in `docs/BENCHMARKS.md`; the chosen option is recorded.
 - **Found:** 152.4 benchmark re-measurement, 2026-12-09.
+- **Packaged:** phase 160 (2026-12-16, steps 160.1–160.3)
 
 ### [ ] M185 — Shadow SQL and QBE load whole tables into memory - stream windows into a temp-file engine instead — 🟡
 - **Location:** `crates/datacraft-core/src/core/sql.rs` (`run_sql_shadow`, the `sources` vector), `crates/datacraft-query/src/sql_engine.rs` (`Connection::open_in_memory`, `materialize`, `run_sql`), `crates/datacraft-query/src/sql_types.rs` (the materialized source shape), `crates/datacraft-core/src/core/mod.rs` (`run_query`), `crates/datacraft-query/src/query_engine.rs`.
@@ -94,6 +97,7 @@
 - **Acceptance:** A 1M-row `SELECT` runs with a resident peak independent of the table size (measured, `docs/BENCHMARKS.md`); a table larger than a set heap budget still answers; the shadow-SQL and QBE contract suites stay green; the temp database is removed on drop and after a failed statement; `Connection::open_in_memory` no longer appears in the shadow path.
 - **Distinct from M176:** M176 caches across sessions (persistent, fingerprinted mirror); this item changes only how a single statement is loaded.
 - **Found:** files-larger-than-RAM review, 2026-12-09.
+- **Packaged:** phase 158 (2026-12-16, steps 158.1–158.3)
 
 ### [ ] M186 — Page-backed Jet writer image so a commit's peak extra memory is O(dirty pages) — 🟡
 - **Location:** `crates/datacraft-jet/src/jet/writer.rs` (the `Jet4Writer::file` Vec), `crates/datacraft-jet/src/port_adapter/writes.rs` (`write_session`, `changed_pages`), `docs/BENCHMARKS.md` §153.3.
@@ -101,6 +105,7 @@
 - **Approach:** Back `Jet4Writer::file` with a page provider over the open reader (dirty-page overlay plus a bounded read cache), so untouched pages are never materialized; the changed-page diff then becomes the overlay itself. Keep the journal, the per-page encryption and the tail counter unchanged.
 - **Acceptance:** A 1000-row batch on the 100k class peaks under a documented bound that does not grow with the file size (measured via `bench.ps1 cli-insert-ram` at 10k/100k/1M) while every existing journal/index/cascade contract and the DAO acceptance stay green.
 - **Found:** phase 153.3 benchmark re-measurement, 2026-12-09 (`docs/BENCHMARKS.md` §153.3).
+- **Packaged:** phase 159 (2026-12-16, steps 159.1–159.3)
 
 ### [ ] M187 — Batch writes to a table without a primary key fail on the second insert with an empty-key violation — 🟡
 - **Location:** `crates/datacraft-jet/src/port_adapter/rows_validation/keys.rs` (`KeySets::key_tuple`, `KeySets::check`).
@@ -108,6 +113,7 @@
 - **Approach:** Return `None` from `key_tuple` when `self.key.is_empty()` (guard in `check`/`insert`/`remove`), matching the single-row `check_row_against_key` early return; pin a batch insert into a keyless table with two rows.
 - **Acceptance:** A `write_row_ops` batch with multiple inserts into a table without a primary key succeeds and persists every row; keyed uniqueness and composite-key contracts stay unchanged.
 - **Found:** Phase 154.1 test setup (`port_adapter_tests.rs`), 2026-12-16.
+- **Packaged:** phase 157 (2026-12-16, step 157.1)
 
 
 
@@ -154,6 +160,7 @@
 - **Approach:** Render a sentence below the header when the result count is zero, naming the cause (criteria/filter vs empty source) and the next action (clear the criteria, edit the query, open the source table).
 - **Acceptance:** An empty query result renders the sentence; a filtered-to-empty result and an empty source read are worded differently; kittest pins both; the German catalog is updated.
 - **Found:** Usability desk pass, phase 155.4 (rules R27/R29), 2026-12-09.
+- **Packaged:** phase 156 (2026-12-16, step 156.3)
 
 ### [ ] L92 — Live keyboard/focus pass on the surfaces outside L90 (R12/R13) — 🟢
 - **Location:** `docs/UI-GUIDELINES.md` (traceability matrix), `docs/UI-DESIGN-REVIEW.md`.
@@ -168,6 +175,7 @@
 - **Approach:** Backfill the missing rows from the archived phase blocks, coarse one line per phase in the established `Phase - Name | delivers` shape, and add the boundary rule that each phase gate appends its row (the same operational fix the phase-155 checkpoint records for the §8 checkpoint).
 - **Acceptance:** §13 carries one row per delivered phase through 155 (111 stays the deferred row with M167); every new row matches its archived block; the phase gate's documentation step names the §13 row as part of its scope.
 - **Found:** ADR-12 write-up in phase 152.1, 2026-12-09.
+- **Packaged:** phase 157 (2026-12-16, step 157.3)
 
 ### [ ] L94 — CSV and XLSX materialize the whole source at open with no size guard - an oversized file aborts instead of refusing precisely — 🟢
 - **Location:** `crates/datacraft-csv/src/table_io.rs` (`read_table_text`, `parse_records`), `crates/datacraft-csv/src/lib.rs` (`rows_of`), `crates/datacraft-xlsx/src/lib.rs` and `crates/datacraft-xlsx/src/sheet.rs` (the sheet read at open).
@@ -175,6 +183,7 @@
 - **Approach:** Grow the buffers through `try_reserve` so a failed reservation becomes a `PortError::OpenFailed` naming the file, the size and the budget; add a preflight on the file size against a documented core constant with one reason string all four clients render. No streaming rewrite: the port contract reads `RowRange` over a fully parsed set.
 - **Acceptance:** A CSV/XLSX above the budget answers the same locatable refusal on the bus, in the UI, in the CLI and in MCP; files below the budget behave byte-identically to today; the reason names the file, its size and the limit; no fixture is touched.
 - **Found:** files-larger-than-RAM review, 2026-12-09.
+- **Packaged:** phase 157 (2026-12-16, step 157.2)
 
 ---
 
