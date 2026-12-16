@@ -50,6 +50,14 @@ pub(crate) enum DialogIntent {
     SalvageSource,
     /// The picked rescued-copy path dispatches the salvage (112.3).
     SalvageTarget { source: std::path::PathBuf },
+    /// The confirmed close applies the scope's staged batches, then
+    /// dispatches the close (step 156.1, item M181).
+    ConfirmClose {
+        scope: crate::app::close_guard::CloseScope,
+    },
+    /// The confirmed exit applies every staged batch, then closes the
+    /// window (step 156.1, item M181).
+    ConfirmExit,
 }
 
 impl App {
@@ -139,6 +147,12 @@ impl App {
             }
             (DialogIntent::SalvageTarget { source }, DialogAnswer::Path(Some(path))) => {
                 self.run_salvage(source, Some(path));
+            }
+            (DialogIntent::ConfirmClose { scope }, DialogAnswer::Confirmed(true)) => {
+                self.close_after_applying(scope);
+            }
+            (DialogIntent::ConfirmExit, DialogAnswer::Confirmed(true)) => {
+                self.exit_after_applying();
             }
             // A user's Cancel clears the park and keeps every buffer.
             _ => {}

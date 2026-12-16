@@ -95,6 +95,10 @@ pub struct ShellUiState {
     pub(crate) settings_path: Option<std::path::PathBuf>,
     /// Whether the restored window position was already checked (step 22.2).
     pub(crate) position_rescued: bool,
+    /// Whether the confirmed exit may close the window (step 156.1,
+    /// item M181): the close-guard applied every staged batch and the
+    /// next frame sends the real `ViewportCommand::Close`.
+    pub(crate) exit_after_close: bool,
 }
 
 /// Cohesive `App` sub-state (phase 138, step 138.2; item M159).

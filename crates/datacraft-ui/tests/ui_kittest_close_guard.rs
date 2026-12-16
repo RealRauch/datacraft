@@ -92,8 +92,10 @@ fn right_click_rect(harness: &mut Harness<'static, App>, probe_id: &str) {
 
 /// Delivers one OS window-close request in the next frame (the root
 /// viewport's `CloseRequested`, the event eframe maps onto
-/// `ViewportInfo::close_requested`).
-fn request_window_close(harness: &mut Harness<'static, App>) {
+/// `ViewportInfo::close_requested`) and runs exactly that one frame —
+/// `run` would keep re-stepping while the guard's command repaints, and
+/// the command assertions read the close frame's output.
+fn deliver_window_close_request(harness: &mut Harness<'static, App>) {
     harness
         .input_mut()
         .viewports
@@ -101,7 +103,7 @@ fn request_window_close(harness: &mut Harness<'static, App>) {
         .or_default()
         .events
         .push(egui::ViewportEvent::Close);
-    harness.run();
+    harness.step();
 }
 
 fn tab_id(harness: &Harness<'static, App>, name: &str) -> TabId {
@@ -131,10 +133,34 @@ fn stage_insert(harness: &mut Harness<'static, App>, tab: TabId) {
     assert!(
         harness
             .state_mut()
-            .stage_row_insert(tab, vec![FieldValue::Text("new".to_owned())]),
+            .stage_row_insert(tab, vec![FieldValue::Integer(7)]),
         "the pin needs a staged insert"
     );
     assert!(harness.state().has_staged_edits(tab), "batch staged");
+}
+
+/// Clicks the tab's ✕ close button (the rightmost 18 px of the probed
+/// tab block) — the pointer path beside the context menu and Ctrl+W.
+fn click_tab_close(harness: &mut Harness<'static, App>, probe_id: &str) {
+    let probes = layout_probe::drain();
+    let rect = probes
+        .iter()
+        .find(|(id, _)| id == probe_id)
+        .map(|(_, rect)| *rect)
+        .unwrap_or_else(|| panic!("probe rect {probe_id:?} recorded"));
+    let pos = egui::pos2(rect.right() - 9.0, rect.center().y);
+    harness.hover_at(pos);
+    harness.run();
+    let press = |pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::default(),
+    };
+    harness.event(press(true));
+    harness.run();
+    harness.event(press(false));
+    harness.run();
 }
 
 /// Reopens a closed table and counts its cached rows — the write-path
@@ -164,8 +190,8 @@ fn root_commands<'a>(harness: &'a Harness<'static, App>) -> &'a [egui::ViewportC
         .commands
 }
 
-/// The tab strip's Close on a staged tab asks; a cancel keeps the tab
-/// and its batch (M181).
+/// The tab strip's ✕ button on a staged tab asks; a cancel keeps the
+/// tab and its batch (M181).
 #[test]
 fn closing_a_staged_tab_from_the_menu_asks_and_a_cancel_keeps_the_tab_and_batch() {
     let mut app = app_with_tables(&["Alpha", "Bravo"]);
@@ -176,8 +202,7 @@ fn closing_a_staged_tab_from_the_menu_asks_and_a_cancel_keeps_the_tab_and_batch(
     let alpha = tab_id(&harness, "Alpha");
     stage_insert(&mut harness, alpha);
 
-    right_click_rect(&mut harness, "workspace.tab.table.alpha");
-    harness.get_by_label("Close").click();
+    click_tab_close(&mut harness, "workspace.tab.table.alpha");
     harness.run();
     harness.run();
     harness.run();
@@ -193,7 +218,7 @@ fn closing_a_staged_tab_from_the_menu_asks_and_a_cancel_keeps_the_tab_and_batch(
     );
 }
 
-/// A confirmed menu close applies the batch (the insert reaches the
+/// A confirmed ✕ close applies the batch (the insert reaches the
 /// database) and then closes the tab (M181).
 #[test]
 fn a_confirmed_menu_close_applies_the_batch_then_closes_the_tab() {
@@ -205,8 +230,7 @@ fn a_confirmed_menu_close_applies_the_batch_then_closes_the_tab() {
     let alpha = tab_id(&harness, "Alpha");
     stage_insert(&mut harness, alpha);
 
-    right_click_rect(&mut harness, "workspace.tab.table.alpha");
-    harness.get_by_label("Close").click();
+    click_tab_close(&mut harness, "workspace.tab.table.alpha");
     harness.run();
     harness.run();
     harness.run();
@@ -344,8 +368,8 @@ fn a_confirmed_close_to_the_right_applies_then_closes_the_side() {
 
     assert_eq!(
         open_names(&harness),
-        vec!["Alpha", "Bravo"],
-        "the confirmed close closed exactly the right side"
+        vec!["Alpha"],
+        "the confirmed close closed exactly the right side (Bravo and Charlie)"
     );
     assert_eq!(
         persisted_rows(&mut harness, "Charlie"),
@@ -424,11 +448,10 @@ fn the_window_close_with_staged_edits_is_cancelled_and_a_scripted_cancel_keeps_e
     let alpha = tab_id(&harness, "Alpha");
     stage_insert(&mut harness, alpha);
 
-    request_window_close(&mut harness);
+    deliver_window_close_request(&mut harness);
 
     assert!(
-        root_commands(&harness)
-            .contains(&egui::ViewportCommand::CancelClose),
+        root_commands(&harness).contains(&egui::ViewportCommand::CancelClose),
         "the guard answers the close request with CancelClose: {:?}",
         root_commands(&harness)
     );
@@ -457,8 +480,11 @@ fn a_confirmed_window_close_applies_the_batches_and_exits() {
     let alpha = tab_id(&harness, "Alpha");
     stage_insert(&mut harness, alpha);
 
-    request_window_close(&mut harness);
-    harness.run();
+    // The close frame cancels and parks the dialog; the next frame's
+    // poll delivers the scripted confirmation, applies the batch and
+    // sends the real close.
+    deliver_window_close_request(&mut harness);
+    harness.step();
 
     assert!(
         root_commands(&harness).contains(&egui::ViewportCommand::Close),
@@ -482,11 +508,10 @@ fn a_window_close_without_staged_edits_is_not_intercepted() {
     harness.run();
     harness.run();
 
-    request_window_close(&mut harness);
+    deliver_window_close_request(&mut harness);
 
     assert!(
-        !root_commands(&harness)
-            .contains(&egui::ViewportCommand::CancelClose),
+        !root_commands(&harness).contains(&egui::ViewportCommand::CancelClose),
         "a clean close is never cancelled: {:?}",
         root_commands(&harness)
     );

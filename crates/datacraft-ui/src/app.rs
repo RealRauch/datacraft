@@ -19,6 +19,7 @@ use crate::app::state::{
 };
 
 mod caches;
+pub(crate) mod close_guard;
 pub(crate) mod dialog_flow;
 mod edit_batch;
 mod editors;

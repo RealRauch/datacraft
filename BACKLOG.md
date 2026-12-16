@@ -1,4 +1,4 @@
-# BACKLOG.md — Open items (As of: 2026-12-16T22:55)
+# BACKLOG.md — Open items (As of: 2026-12-16T23:15)
 
 > **This file contains only OPEN items.** Completed items are moved to `docs/archive/BACKLOG_ARCHIVE.md` unchanged after completion; this file keeps only a one-liner per item in the Done Index (below). Findings/fix-ideas/decisions are not deleted — moved to the archive.
 > Legend: 🔴 critical · 🟠 high · 🟡 medium · 🟢 low · 🔵 test gap
@@ -114,6 +114,12 @@
 - **Acceptance:** A `write_row_ops` batch with multiple inserts into a table without a primary key succeeds and persists every row; keyed uniqueness and composite-key contracts stay unchanged.
 - **Found:** Phase 154.1 test setup (`port_adapter_tests.rs`), 2026-12-16.
 - **Packaged:** phase 157 (2026-12-16, step 157.1)
+
+### [ ] M188 — The backstage Close Database still drops staged datasheet batches without asking — 🟡
+- **Location:** `crates/datacraft-ui/src/backstage/pages.rs` (the Info page's Close Database button), `crates/datacraft-ui/src/backstage/save.rs` (`close_database_ui`), `crates/datacraft-ui/src/app/edit_batch.rs` (the `DatabaseClosed` buffer clear).
+- **Problem:** Step 156.1 routed the five tab-close intents, Ctrl+W and the window close through the staged-edit guard (M181), but the backstage Close Database action still dispatches `Command::CloseDatabase` directly — `maintain_submissions` clears every edit buffer on `DatabaseClosed`, so staged datasheet edits are silently dropped on this path too. Found while implementing 156.1 (the same close-path audit), 2026-12-16.
+- **Approach:** Route both backstage call sites through the close guard (a `CloseScope` variant ending in `CloseDatabase`); the save-page site must move its backstage-page reset behind the answer so a cancel stays on the Save page.
+- **Acceptance:** Closing the database with staged datasheet edits asks; a cancel keeps the database open with the batch; a confirmation applies the batches first; a kittest pins the path.
 
 
 

@@ -209,8 +209,10 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
                 }
             }
             Some(Shortcut::CloseTab) => {
+                // The close guard asks over staged edits (step 156.1,
+                // item M181) — the keyboard path never bypasses it.
                 if let Some(tab_id) = app.snapshot().active_tab {
-                    app.dispatch(Command::CloseTab { tab_id });
+                    app.request_close(crate::app::close_guard::CloseScope::One(tab_id));
                 }
             }
             // The keyboard follows the QAT rule: an empty history is a

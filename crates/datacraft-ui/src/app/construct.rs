@@ -42,6 +42,7 @@ impl App {
             settings: crate::settings::Settings::default(),
             settings_path: None,
             position_rescued: false,
+            exit_after_close: false,
         };
         let datasheet = DatasheetUiState {
             value_filter: None,

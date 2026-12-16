@@ -97,4 +97,25 @@ pub static TABLE: &[(&str, &str)] = &[
         "Rename the active table, query, form or report.",
         "Benennt die aktive Tabelle, Abfrage, Formular oder Bericht um.",
     ),
+    ("Apply staged edits?", "Ausstehende Änderungen übernehmen?"),
+    (
+        "This document has staged edits that are not written yet. Apply them before closing? Cancel keeps the document and its pending edits.",
+        "Dieses Dokument enthält nicht geschriebene Änderungen. Vor dem Schließen übernehmen? Abbrechen behält das Dokument und seine ausstehenden Änderungen.",
+    ),
+    (
+        "{count} documents have staged edits that are not written yet. Apply them before closing? Cancel keeps the documents and their pending edits.",
+        "{count} Dokumente enthalten nicht geschriebene Änderungen. Vor dem Schließen übernehmen? Abbrechen behält die Dokumente und ihre ausstehenden Änderungen.",
+    ),
+    (
+        "There are staged edits that are not written yet. Apply them before exiting? Cancel keeps the application open.",
+        "Es gibt nicht geschriebene Änderungen. Vor dem Beenden übernehmen? Abbrechen lässt die Anwendung offen.",
+    ),
+    (
+        "The staged edits could not be applied — the close was cancelled.",
+        "Die ausstehenden Änderungen konnten nicht übernommen werden — das Schließen wurde abgebrochen.",
+    ),
+    (
+        "The staged edits could not be applied — the exit was cancelled.",
+        "Die ausstehenden Änderungen konnten nicht übernommen werden — das Beenden wurde abgebrochen.",
+    ),
 ];

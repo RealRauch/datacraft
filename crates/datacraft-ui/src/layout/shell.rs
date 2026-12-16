@@ -25,6 +25,10 @@ impl eframe::App for App {
         // answer from a previous frame runs its parked intent before
         // anything paints — including the backstage early-return below.
         self.poll_dialogs();
+        // The window-close guard answers the OS close request while
+        // staged edits exist (step 156.1, item M181) — before anything
+        // paints, so a confirmed exit closes at this frame's end.
+        self.guard_viewport_close(ui.ctx());
         self.rescue_window_position(ui.ctx());
         self.capture_window_geometry(ui.ctx());
         self.sync_window_title(ui.ctx());

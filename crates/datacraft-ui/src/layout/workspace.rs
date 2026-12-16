@@ -15,6 +15,7 @@ use datacraft_core::ids::TabId;
 use datacraft_core::state::TabMode;
 
 use crate::app::App;
+use crate::app::close_guard::CloseScope;
 use crate::i18n::t;
 use crate::theme::tokens;
 
@@ -237,20 +238,13 @@ fn apply(app: &mut App, intent: WorkspaceIntent) {
         WorkspaceIntent::Activate(tab_id) => {
             app.dispatch(Command::SetActiveTab { tab_id });
         }
-        WorkspaceIntent::Close(tab_id) => {
-            app.dispatch(Command::CloseTab { tab_id });
-        }
-        WorkspaceIntent::CloseOthers(tab_id) => {
-            app.dispatch(Command::CloseOtherTabs { tab_id });
-        }
-        WorkspaceIntent::CloseLeft(tab_id) => {
-            app.dispatch(Command::CloseTabsToLeft { tab_id });
-        }
-        WorkspaceIntent::CloseRight(tab_id) => {
-            app.dispatch(Command::CloseTabsToRight { tab_id });
-        }
-        WorkspaceIntent::CloseAll => {
-            app.dispatch(Command::CloseAllTabs);
-        }
+        // Every close intent goes through the staged-edit guard (step
+        // 156.1, item M181): a scope with pending edits asks before it
+        // closes, so no close path can silently drop a batch.
+        WorkspaceIntent::Close(tab_id) => app.request_close(CloseScope::One(tab_id)),
+        WorkspaceIntent::CloseOthers(tab_id) => app.request_close(CloseScope::Others(tab_id)),
+        WorkspaceIntent::CloseLeft(tab_id) => app.request_close(CloseScope::Left(tab_id)),
+        WorkspaceIntent::CloseRight(tab_id) => app.request_close(CloseScope::Right(tab_id)),
+        WorkspaceIntent::CloseAll => app.request_close(CloseScope::AllTabs),
     }
 }
