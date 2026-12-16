@@ -52,6 +52,27 @@ fn macos_chords_undo_with_command_z_and_redo_with_shift_command_z() {
     );
 }
 
+/// Step 156.2 (item M182): Shift+F10 and the Menu key open the focused
+/// surface's context menu — the keyboard path the pointer menus lacked.
+#[test]
+fn shift_f10_and_the_menu_key_map_to_the_context_menu() {
+    assert_eq!(
+        shortcut(false, false, true, Key::F10),
+        Some(Shortcut::ContextMenu),
+        "Shift+F10 is the Windows context-menu convention"
+    );
+    assert_eq!(
+        shortcut(false, false, false, Key::Menu),
+        Some(Shortcut::ContextMenu),
+        "the Menu/Apps key opens the same menu"
+    );
+    assert_eq!(
+        shortcut(false, false, false, Key::F10),
+        None,
+        "plain F10 belongs to the ribbon key tips, not the menu"
+    );
+}
+
 /// Step 68.4 (item M77): the help page's table cannot drift from the
 /// mapping — every variant owns exactly one row.
 #[test]
@@ -68,6 +89,7 @@ fn every_shortcut_has_exactly_one_help_row() {
         Shortcut::NavPaneToggle,
         Shortcut::NewDatabase,
         Shortcut::OpenDatabase,
+        Shortcut::ContextMenu,
     ] {
         let rows = SHORTCUT_ROWS
             .iter()
@@ -77,7 +99,7 @@ fn every_shortcut_has_exactly_one_help_row() {
     }
     assert_eq!(
         SHORTCUT_ROWS.len(),
-        10,
+        11,
         "no help row exists without a shortcut"
     );
 }
