@@ -15,7 +15,7 @@ use datacraft_core::snapshot::TabSnapshot;
 
 use super::{Grid, grid_ui};
 use crate::app::App;
-use crate::i18n::{plural, t};
+use crate::i18n::{plural, t, tr};
 use crate::labels::value_label;
 use crate::theme::tokens;
 
@@ -42,6 +42,36 @@ pub(crate) fn query_results_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::
         .map(|row| row.iter().map(value_label).collect())
         .collect();
     let row_count = body.len();
+    // The empty-state sentence (step 156.3, item L91): an empty result
+    // names its cause and the next action. A sidecar query with
+    // criteria filtered everything out; without criteria the source
+    // read is empty; a native query names its SQL.
+    let snapshot = app.snapshot();
+    let definition = snapshot.database.as_ref().and_then(|db| {
+        db.queries
+            .iter()
+            .find(|query| query.name.eq_ignore_ascii_case(&tab.object_name))
+    });
+    let empty_sentence = if row_count == 0 {
+        let has_criteria = definition.is_some_and(|definition| {
+            definition
+                .fields
+                .iter()
+                .any(|field| !field.criteria.is_empty())
+        });
+        if has_criteria {
+            Some(t("No row matched the query's criteria. Clear or edit them in the query design, then run it again.").to_owned())
+        } else if let Some(definition) = definition {
+            Some(tr(
+                "The source table {table} has no rows yet. Open the table to add its first record.",
+                &[("table", &definition.table)],
+            ))
+        } else {
+            Some(t("The query returned no rows. Edit the SQL and run it again.").to_owned())
+        }
+    } else {
+        None
+    };
     // The result grid shares the selection model (step 86.1, item M101).
     let selection = app.selection(tab.id, row_count, columns.len());
     let (sort_orders, field_indices) = query_sort_state(app, &tab.object_name, columns.len());
@@ -160,6 +190,11 @@ pub(crate) fn query_results_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::
         ))
         .small(),
     );
+    // The empty-state sentence below the count (step 156.3, item L91):
+    // cause plus next action, one wording per case.
+    if let Some(sentence) = empty_sentence {
+        ui.label(sentence);
+    }
 }
 
 /// Result-column sort state of a sidecar query: per displayed column its

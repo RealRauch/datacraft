@@ -91,6 +91,18 @@ pub static TABLE: &[(&str, &str)] = &[
         "The native view could not be read: {reason}",
         "Die native View konnte nicht gelesen werden: {reason}",
     ),
+    (
+        "No row matched the query's criteria. Clear or edit them in the query design, then run it again.",
+        "Kein Datensatz entspricht den Kriterien der Abfrage. Entfernen oder bearbeiten Sie sie im Abfrageentwurf und führen Sie die Abfrage erneut aus.",
+    ),
+    (
+        "The source table {table} has no rows yet. Open the table to add its first record.",
+        "Die Quelltabelle {table} enthält noch keine Datensätze. Öffnen Sie die Tabelle, um den ersten Datensatz hinzuzufügen.",
+    ),
+    (
+        "The query returned no rows. Edit the SQL and run it again.",
+        "Die Abfrage liefert keine Datensätze. Bearbeiten Sie den SQL-Text und führen Sie die Abfrage erneut aus.",
+    ),
     ("Rename {name}", "„{name}“ umbenennen"),
     ("Current name: {name}", "Aktueller Name: {name}"),
     (

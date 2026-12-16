@@ -10,16 +10,13 @@ use datacraft_core::qbe::{QbeRow, QbeValue};
 use datacraft_core::schema::{FieldDef, FieldKind, NumericKind, TableDef};
 use datacraft_ui::app::App;
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::NodeT;
 
 fn query_app(rows: usize, criteria: Option<&str>) -> App {
     let table = TableDef::new(
         "Orders",
         vec![
-            FieldDef::new(
-                "id",
-                FieldKind::Number(NumericKind::LongInteger),
-            ),
+            FieldDef::new("id", FieldKind::Number(NumericKind::LongInteger)),
             FieldDef::new("item", FieldKind::Text { max_len: 30 }),
         ],
     );
@@ -70,9 +67,7 @@ fn results_harness(app: App) -> Harness<'static, App> {
         move |ui, app: &mut App| {
             datacraft_ui::theme::fonts::install(ui.ctx());
             datacraft_ui::theme::apply(ui.ctx());
-            let Some(tab) = app.snapshot().tabs.first().cloned() else {
-                return;
-            };
+            // The workspace paints the active query tab's result grid.
             datacraft_ui::workspace::workspace_ui(app, ui);
         },
         app,
