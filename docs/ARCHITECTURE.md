@@ -1106,3 +1106,15 @@ persisting; otherwise the decision stays recorded with no code. The cache
 format is versioned and kept out of the sidecar contract, the fixture pins
 and the wire. A corruption/invalidation contract belongs to the cache
 implementation's acceptance.
+
+**154.3 decision (2026-12-16).** No implementation: the 152.4 record measures
+cold-open work of ≈2.7 / 9.7 / 55 ms at 10k / 100k / 1M, and the 1M remainder
+is one structural `MSysQueries` owner scan (~40 ms) plus the bounded health
+probe — not a repeated per-session directory rebuild that a persisted page
+directory would amortize, while the 10k/100k cells are already cheap. The 1M
+scan stays tracked by M183, whose options include a lazy native-query load
+without a cache artifact. The read mirror remains not approved: step 154.1
+now probes equality-join partners through physical indexes instead of
+materializing them, and the revisit trigger (a new ADR-12 addendum after the
+154.4 measurements) still applies. No cache file, fingerprint or reader
+change lands in phase 154.

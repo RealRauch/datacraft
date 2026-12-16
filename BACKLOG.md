@@ -1,4 +1,4 @@
-# BACKLOG.md — Open items (As of: 2026-12-09T23:57)
+# BACKLOG.md — Open items (As of: 2026-12-16T21:35)
 
 > **This file contains only OPEN items.** Completed items are moved to `docs/archive/BACKLOG_ARCHIVE.md` unchanged after completion; this file keeps only a one-liner per item in the Done Index (below). Findings/fix-ideas/decisions are not deleted — moved to the archive.
 > Legend: 🔴 critical · 🟠 high · 🟡 medium · 🟢 low · 🔵 test gap
@@ -64,6 +64,7 @@
 - **Acceptance:** ADR recorded in `docs/ARCHITECTURE.md`; external modification by Access/DAO or raw file edits reliably invalidates the cache with zero stale reads; deleting cache files has zero data-loss impact; benchmarks measure repeated complex SQL/join latency against DAO.
 - **Found:** Jet vs. DAO performance & sidecar architecture discussion, 2026-12-06.
 - **Packaged:** phase 152 (2026-12-07, step 152.1 ADR; the implementation is the conditional 154.3).
+- **Decision (2026-12-16):** phase 154.3 implements no cache artifact — the 152.4 open work (≈2.7/9.7/55 ms, 1M remainder the MSysQueries owner scan tracked by M183) does not justify persisting a page directory yet; the read mirror stays not approved. Revisit only through a new ADR-12 addendum after the 154.4 measurements.
 
 ### [ ] M181 — Closing a tab or the window discards staged datasheet edits without asking (R16/R21) — 🟡
 - **Location:** `crates/datacraft-ui/src/layout/workspace.rs` (`apply`, the five close intents), `crates/datacraft-ui/src/chrome/keys.rs` (`Shortcut::CloseTab`), `crates/datacraft-ui/src/app.rs` (no viewport close guard), `crates/datacraft-ui/src/app/edit_batch.rs` (`has_staged_edits`).
