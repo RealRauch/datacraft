@@ -21,14 +21,6 @@
 - **111.1 Driver crate skeleton datacraft-pg (ADR-7; Medium gate: crate + postgres dependency) — deferred indefinitely (M167)**
 - **111.2 Read path: catalog, schema mapping, row windows; credentials via UI prompt or headless env, never persisted — deferred indefinitely (M167)**
 - **111.3 Composition, UI honesty, wire parity, documentation and phase gate — deferred indefinitely (M167)**
-### Phase 157 — Input bounds and correctness close-out (M187, L94, L93)
-
-**Scope (Steps):**
-
-- **157.1 M187: keyless batch writes succeed — RED two-row keyless batch test, empty-key guard in KeySets, keyed contracts stay green**
-- **157.2 L94: CSV/XLSX size budget — try_reserve, one preflight reason across bus/UI/CLI/MCP, below-budget behaviour byte-identical, fixtures untouched**
-- **157.3 L93: backfill ARCHITECTURE §13 rows 114–155 and add the phase-gate row rule**
-- **157.4 Documentation, canonical verification set and phase gate**
 ### Phase 158 — Shadow SQL and QBE windowed execution (M185)
 
 **Scope (Steps):**
@@ -878,7 +870,7 @@
 | 157.1 | M187: keyless batch writes succeed — RED two-row keyless batch test, empty-key guard in KeySets, keyed contracts stay green | ✅ |
 | 157.2 | L94: CSV/XLSX size budget — try_reserve, one preflight reason across bus/UI/CLI/MCP, below-budget behaviour byte-identical, fixtures untouched | ✅ |
 | 157.3 | L93: backfill ARCHITECTURE §13 rows 114–155 and add the phase-gate row rule | ✅ |
-| 157.4 | Documentation, canonical verification set and phase gate | 🔄 |
+| 157.4 | Documentation, canonical verification set and phase gate | ✅ |
 | 158.1 | M185: windowed RowRange source seam and temp-file shadow engine with no open_in_memory in the shadow path (pinned semantics kept) | ⬜ |
 | 158.2 | M185: QBE and the remaining whole-table readers (distinct_values, filter/sort, export) move onto the windowed source | ⬜ |
 | 158.3 | M185: 1M SELECT memory benchmark (peak independent of table size), temp-file cleanup contracts and BENCHMARKS record | ⬜ |
