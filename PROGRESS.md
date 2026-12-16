@@ -835,7 +835,7 @@
 | 153.3 | DAO acceptance, benchmark re-measurement, documentation, canonical verification set and phase gate | ✅ |
 | 154.1 | M175: probe-driven equality joins and range pushdown in the shadow SQL path | ✅ |
 | 154.2 | L85: group the join operands into a spec struct and delete the too_many_arguments allow | ✅ |
-| 154.3 | M176 implementation only if the phase-152 ADR enables it; otherwise the decision stays recorded | 🔄 |
+| 154.3 | M176 implementation only if the phase-152 ADR enables it; otherwise the decision stays recorded | ✅ |
 | 154.4 | Benchmark re-measurement, documentation, canonical verification set and phase gate | ⬜ |
 | 155.1 | M180: guidelines guard test first — rule ids, provenance tags, check/source lines, review cross-reference and the 40-rule cap (RED) | ✅ |
 | 155.2 | M180: docs/UI-GUIDELINES.md — 36 rules in seven clusters, provenance tags, source list with read dates, traceability matrix skeleton (GREEN) | ✅ |
