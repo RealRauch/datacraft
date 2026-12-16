@@ -1,4 +1,4 @@
-# BACKLOG.md — Open items (As of: 2026-12-16T21:35)
+# BACKLOG.md — Open items (As of: 2026-12-16T21:52)
 
 > **This file contains only OPEN items.** Completed items are moved to `docs/archive/BACKLOG_ARCHIVE.md` unchanged after completion; this file keeps only a one-liner per item in the Done Index (below). Findings/fix-ideas/decisions are not deleted — moved to the archive.
 > Legend: 🔴 critical · 🟠 high · 🟡 medium · 🟢 low · 🔵 test gap
@@ -101,6 +101,13 @@
 - **Approach:** Back `Jet4Writer::file` with a page provider over the open reader (dirty-page overlay plus a bounded read cache), so untouched pages are never materialized; the changed-page diff then becomes the overlay itself. Keep the journal, the per-page encryption and the tail counter unchanged.
 - **Acceptance:** A 1000-row batch on the 100k class peaks under a documented bound that does not grow with the file size (measured via `bench.ps1 cli-insert-ram` at 10k/100k/1M) while every existing journal/index/cascade contract and the DAO acceptance stay green.
 - **Found:** phase 153.3 benchmark re-measurement, 2026-12-09 (`docs/BENCHMARKS.md` §153.3).
+
+### [ ] M187 — Batch writes to a table without a primary key fail on the second insert with an empty-key violation — 🟡
+- **Location:** `crates/datacraft-jet/src/port_adapter/rows_validation/keys.rs` (`KeySets::key_tuple`, `KeySets::check`).
+- **Problem:** `key_tuple` returns `Some(vec![])` when the table-level primary key is empty, so the first batch insert stores an empty tuple in `key_set` and the next insert reports `the primary key values [] violate the primary key (unique index)` even though the table has no key. Found while setting up the phase-154 Jet join probe test on keyless tables (switching the test tables to explicit primary keys sidestepped it).
+- **Approach:** Return `None` from `key_tuple` when `self.key.is_empty()` (guard in `check`/`insert`/`remove`), matching the single-row `check_row_against_key` early return; pin a batch insert into a keyless table with two rows.
+- **Acceptance:** A `write_row_ops` batch with multiple inserts into a table without a primary key succeeds and persists every row; keyed uniqueness and composite-key contracts stay unchanged.
+- **Found:** Phase 154.1 test setup (`port_adapter_tests.rs`), 2026-12-16.
 
 
 

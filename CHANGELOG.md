@@ -79,6 +79,14 @@ crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com)
   109.96 and 1.31/1.51/1.45 ms (phase 144, M164).
 
 ### Changed
+- core/query: native saved-query equality joins drive from the smaller or
+  criteria-narrowed side and probe an indexed larger partner through its index
+  instead of materializing the whole table (an equal-size partner is scanned
+  once), shadow-SQL single-table range queries push their range through the
+  index seam, and the last crate-library `too_many_arguments` suppression is
+  gone; the Jet page-read contract proves the join follows the index path
+  rather than the table's page count (phase 154, M175, L85; 
+  `docs/BENCHMARKS.md` §154.4).
 - jet: the read path holds a bounded 512-page store instead of the whole file - pages are
   read and RC4-decrypted on demand, the idle-open working set falls from 205 MB to 7 MB at
   1M rows and the 1M open from 73.4 to 64.1 ms; datasheet reads are windowed through cached

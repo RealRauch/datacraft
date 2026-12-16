@@ -1,13 +1,13 @@
-# DataCraft benchmarks - family A against DAO (phase 103, item M134; re-measured 106.6, 113.3, 117.3, 140.5, 144.3 and 152.4)
+# DataCraft benchmarks - family A against DAO (phase 103, item M134; re-measured 106.6, 113.3, 117.3, 140.5, 144.3, 152.4 and 154.4)
 
 > Status: first measured delivery 2026-11-27 (phase 103, step 103.3), re-measured
 > 2026-11-29 (106.6, indexed writes and compaction), 2026-12-01 (113.3, the
 > multilevel index compact), 2026-12-02 (117.3, the compact after the delete
 > correction), 2026-12-06 (140.5, the page-bulk compact and the 1M class),
-> 2026-12-06 (144.3, index descent and probe joins) and 2026-12-09 (152.4,
+> 2026-12-06 (144.3, index descent and probe joins), 2026-12-09 (152.4,
 > the on-demand page store and the windowed reads; 153.3, the in-place page
-> commits and batch validation) - the later sections say
-> which record they replace.
+> commits and batch validation) and 2026-12-16 (154.4, equality-join probing
+> and range pushdown) - the later sections say which record they replace.
 > Instrument: `tools/dao-oracle/bench.ps1` (method + harness in one place;
 > the DAO-oracle README documents the black-box ground rules — timing is
 > own observation, clean-room discipline untouched).
@@ -224,6 +224,51 @@ the expected row count on a fixture copy written through the new commit path.
 The focused contracts are `jet_journal_commit`, `jet_batch_unique`,
 `jet/journal/tests.rs` and the existing indexed-write/cascade suites (all
 green in the canonical set).
+
+## 154.4 re-measurement (2026-12-16) — equality-join probing and range pushdown
+
+Same machine/environment (DAO 16.0 · Windows 10.0.26200 · Ryzen 5 3600X ·
+16 GB · Power Saver), N = 10, release build, the three generated fixtures
+under `%TEMP%\datacraft-bench-152` and a fresh DAO pass in the same session.
+The CLI start baseline is 8.70 ms (`cli-startup`). Phase 154 drives native
+equality joins from the smaller or criteria-narrowed side and probes an
+indexed larger partner through `read_matching_rows`; a partner no larger than
+the driving rows is scanned once (the QJoin shape: 100 narrowed rows against
+the 100-row partner). Shadow-SQL single-table range queries now narrow
+through `read_range_rows`; the equality filter path is unchanged. The Jet
+page-read contract (`a_native_join_probes_a_large_indexed_table_without_scanning_it`)
+proves the 24,000-row join reads fewer than half the pages of a full scan.
+
+| Point | DAO median (same session) | prior record (152.4) | 154.4 median |
+| --- | --- | --- | --- |
+| 10k open | 1.99 | 11.91 | 11.89 |
+| 100k open | 2.32 | 18.93 | 18.70 |
+| 1M open | 2.78 | 64.13 | 61.06 |
+| 10k filter (`idx = 42`) | 1.21 | 2.37 | 3.01 |
+| 100k filter | 8.77 | 7.83 | 8.02 |
+| 1M filter | 127.29 | 65.90 | **62.12** |
+| 10k join (`QJoin`) | 1.43 | 2.53 | 3.00 |
+| 100k join | 1.65 | 2.57 | 3.70 |
+| 1M join | 1.50 | 2.95 | 3.71 |
+
+p25/p75 (154.4, DataCraft): open 10.31/12.23, 18.04/18.76, 60.54/62.05;
+filter 2.85/3.14, 7.90/8.25, 62.05/62.53; join 2.92/3.09, 3.19/3.91,
+3.50/3.90. Result counts unchanged (`idx = 42` = 100/1 000/10 000, `QJoin`
+= 100). **Reading the join cells.** The absolute shift against the 152.4
+record is environment drift, not a query-path regression: the pre-154 binary
+rebuilt from `f8db46d` and measured on the same machine/time reads 3.05 /
+3.44 / 3.86 ms for the same three join cells, so 154.4's 3.00 / 3.70 / 3.71
+sit inside that noise band. The first post-154 measurement without the
+equal-size scan decision (`4.79 ms` at 10k, parallel noise aside) showed why
+that guard exists; the fixed driver choice keeps the 152.4 QJoin behaviour
+while the large-partner probe removes the full materialization from the
+unfiltered join shape. The remaining QJoin gap to DAO is the per-query
+envelope plus the nested join loop over the two 100-row sets, not index or
+page work. The other cells move within their earlier bands; the 1M filter
+improves slightly on the 152.4 record while the filter/join paths stay small
+on the narrowed sets. Idle-open memory, write throughput and compact numbers
+are unchanged from the 153.3 record (phase 154 touches neither the reader
+buffer nor the writer).
 
 ## Results (medians in ms; p25/p75 in the harness output)
 
