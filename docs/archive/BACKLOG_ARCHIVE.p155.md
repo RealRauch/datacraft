@@ -90,6 +90,17 @@
 - **Found:** phase-153 CI run 48421034644 (hygiene gate), 2026-12-09.
 - **Done:** commit cf6d641 (phase-153 CI follow-up)
 
+---
+
+### [x] M175 — Index-probe equality joins in native_exec and range pushdown in run_sql_shadow — 🟡
+- **Location:** `crates/datacraft-query/src/native_exec.rs`, `crates/datacraft-query/src/native_exec/join.rs`, `crates/datacraft-core/src/core.rs`, `crates/datacraft-core/src/core/sql.rs` (only `simple_equality` is pushed today), `crates/datacraft-core/src/core/index_narrow.rs`, and `crates/datacraft-jet/src/port_adapter/rows.rs` (`read_matching_rows`).
+- **Problem:** Phase 144 (`M164`) accelerated `QJoin` via WHERE-clause range pushdown (`a.id <= 100`), but equality joins without a selective WHERE predicate on the large table (e.g. small table `b` joined to 1M table `a` on `b.id = a.id`) still materialize the full 1M table. `run_sql_shadow` pushes only `simple_equality`, never `simple_range` (complementary to `L86`'s unreferenced-table pruning), and `native_exec` materializes both join sides. The `MAX_JOINED_ROWS` guard caps the join result, never the source bytes that were read to build it.
+- **Approach:** Allow `native_exec` (or core's native-query driver) to drive equality joins from the smaller/already-narrowed side and probe the indexed partner table via `read_matching_rows` instead of full materialization; wire `simple_range` narrowing into `run_sql_shadow` alongside `simple_equality`; reuse the existing `index_narrow` seam rather than a second predicate parser.
+- **Acceptance:** An equality join between a small table and an indexed large table without a WHERE filter on the large table probes through the index without scanning the full large table - proven by the existing `PageStore::reads` test seam, where the read count follows the index path and the matching rows, not the table's page count; shadow-SQL single-table range queries use `read_range_rows`; all join/SQL contract tests and benchmarks stay green.
+- **Found:** Post-phase-144 code review, 2026-12-06; sharpened 2026-12-09 after the files-larger-than-RAM review - pushdown narrows what is materialized, it does not yet remove materialization.
+- **Packaged:** phase 154 (2026-12-07).
+- **Done:** in 2aab6cb (step 154.1)
+
 ## ✅ Done Index
 
 > One-liner per completed item (details above).
@@ -102,3 +113,4 @@
 - M171 — Jet in-place dirty-page writes with temporary rollback journal instead of whole-file clone and rewrite — done (phase 153.1/153.3, commit 42e8305; journal recovery/encryption/lock contracts in `jet/journal/tests.rs` and `jet_journal_commit`, DAO open-test accepts the in-place output, `docs/BENCHMARKS.md` §153.3 records the footprint (page-backed writer remains M186))
 - M172 — Index-backed uniqueness/orphan validation and buffered batch writes in Jet4Port and Jet4Writer — done (phase 153.2/153.3, commit 42e8305; batch key sets, index probes, TDEF/map caches, `jet_batch_unique` plus the existing uniqueness/orphan/cascade suites; insert throughput recorded in `docs/BENCHMARKS.md` §153.3)
 - F33 — Inline fix: writer.rs crossed the 500-line gate after phase 153 — done (commit cf6d641 (phase-153 CI follow-up))
+- M175 — Index-probe equality joins in native_exec and range pushdown in run_sql_shadow — done (in 2aab6cb (step 154.1))
