@@ -9,6 +9,10 @@ crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com)
 *Next version: 0.2.5 (patch).*
 
 ### Added
+- csv/xlsx: sources above the documented 512 MiB budget answer a locatable
+  refusal at open naming the file, its size and the limit instead of
+  aborting on allocation; sources at or below the budget read exactly as
+  before (phase 157, L94).
 - ui: Shift+F10 and the Menu key open the focused surface's context menu - the
   active tab's strip menu (close others/left/right/all), the navigation
   selection's row menu, and the datasheet's focus-cell and selected-column
@@ -67,6 +71,9 @@ crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com)
   (phase 135, M156).
 
 ### Fixed
+- jet: a write batch into a table without a primary key (but with a unique
+  column) no longer refuses the second insert with an empty-tuple primary-key
+  violation - every row of the batch persists (phase 157, M187).
 - ui: closing a tab, the tabs to one side, all tabs or the window with staged
   datasheet edits asks first - a confirmation applies the pending batches and
   then closes, a cancel keeps the tab(s) and their batch; no close path
