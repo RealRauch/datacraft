@@ -107,6 +107,7 @@
 - **Rule:** Every command reachable by pointer is reachable by keyboard, through a shortcut or by focusing the control; the F1 page lists the shortcuts that exist.
 - **Check:** The shortcut table and the F1 page agree, and every surface without a shortcut is reachable by tab alone.
 - **Source:** Accessibility overview — keyboard support, https://learn.microsoft.com/en-us/windows/apps/design/accessibility/accessibility-overview, read 2026-12-09.
+- **Observed:** M182 — Shift+F10/Menu key open the focused surface's context menu (`crates/datacraft-ui/src/context_menu.rs`, `crates/datacraft-ui/tests/ui_kittest_context_menu.rs`); the row selector's only command stays the Del key.
 
 ### R12 — Focus is visible and lands somewhere defined
 
@@ -143,7 +144,7 @@
 - **Provenance:** `[HOUSE]`
 - **Rule:** A datasheet edit is a pending change marked in the row chrome and reaches the store only on save; Escape discards it, and closing the tab with pending edits asks first.
 - **Check:** The batch and delete suites assert the pending marker, the discard path and the close prompt.
-- **Observed:** H61, `crates/datacraft-ui/src/app/edit_batch.rs`, `crates/datacraft-ui/tests/ui_kittest_batch.rs`.
+- **Observed:** H61 (`crates/datacraft-ui/src/app/edit_batch.rs`, `crates/datacraft-ui/tests/ui_kittest_batch.rs`); M181 — the close guard asks over every close path (`crates/datacraft-ui/src/app/close_guard.rs`, `crates/datacraft-ui/tests/ui_kittest_close_guard.rs`).
 
 ### R17 — Invalid input is refused before it reaches the store
 
@@ -179,6 +180,7 @@
 - **Rule:** Closing a tab, window or the application with pending edits either saves, asks or refuses — it never discards silently.
 - **Check:** Close with pending edits and assert the prompt; cancelling keeps the edit.
 - **Source:** Commanding basics — when to confirm or undo actions, https://learn.microsoft.com/en-us/windows/apps/design/basics/commanding-basics, read 2026-12-09.
+- **Observed:** M181 — every close path (the five tab-strip intents, Ctrl+W, the window close) routes through the guard; the backstage Close Database path is filed as M188.
 
 ## 5. Feedback and errors
 
@@ -222,7 +224,7 @@
 - **Provenance:** `[HOUSE]`
 - **Rule:** Zero rows, a filtered-out view, a partial salvage result and a degraded read each render a statement that distinguishes "nothing matched" from "nothing was read".
 - **Check:** The empty-result and load-error suites assert a sentence rather than a blank body.
-- **Observed:** `crates/datacraft-ui/src/datasheet/query_results.rs`, `crates/datacraft-ui/tests/ui_kittest_load_errors.rs`.
+- **Observed:** `crates/datacraft-ui/src/datasheet/query_results.rs`, `crates/datacraft-ui/tests/ui_kittest_load_errors.rs`; L91 — the empty query result names criteria miss, empty source or native SQL with the next action (`crates/datacraft-ui/tests/ui_kittest_query_empty.rs`).
 
 ## 6. Density and empty states
 
@@ -238,7 +240,7 @@
 - **Provenance:** `[HOUSE]`
 - **Rule:** An empty list, pane or grid states why it is empty and what the next action is, instead of rendering blank space.
 - **Check:** An empty search, an empty query result and an empty recent list each render a sentence.
-- **Observed:** `crates/datacraft-ui/tests/ui_kittest_nav_search.rs`, `crates/datacraft-ui/tests/ui_kittest_recent.rs`.
+- **Observed:** `crates/datacraft-ui/tests/ui_kittest_nav_search.rs`, `crates/datacraft-ui/tests/ui_kittest_recent.rs`; L91 — the query result joins them with one wording per cause (`crates/datacraft-ui/tests/ui_kittest_query_empty.rs`).
 
 ### R30 — Grids stay bounded
 
@@ -320,9 +322,10 @@ cell. Every `gap` row and every delegated live rule has its own item.
 | Surface group | UI module | Status | Evidence |
 | --- | --- | --- | --- |
 | Ribbon + Quick Access Toolbar | `crates/datacraft-ui/src/ribbon/` | met | R6 tooltip registry covers every action (`ui_kittest_tooltips.rs`); R10 disabled reasons (`availability.rs`); R11 Alt key tips (`chrome/keys.rs`); R33 label names; R36 catalog. R12/R13 -> L92. |
-| Navigation pane | `crates/datacraft-ui/src/nav/` | gap | R3 every object kind incl. links and read-only inventory (`nav_pane.rs`); R4 state visible (`ui_kittest_nav_groups.rs`); R29 empty states. Gap: R11 context menus are pointer-only -> M182. R12/R13 -> L92. |
-| Datasheet | `crates/datacraft-ui/src/datasheet/` | gap | R14 cell keys (`ui_kittest_edit.rs`); R17 boundary parse (`row_edit::parse_field_value`); R19 AutoNumber (`ui_kittest_autonumber.rs`); R20 bulk checks (`ui_kittest_clipboard.rs`); R24 truncation. Gaps: R16/R21 close drops staged edits -> M181; R30 whole-table decode -> M174; R29 empty query result -> L91. R12/R13 -> L90. |
+| Navigation pane | `crates/datacraft-ui/src/nav/` | met | R3 every object kind incl. links and read-only inventory (`nav_pane.rs`); R4 state visible (`ui_kittest_nav_groups.rs`); R29 empty states; R11 context menus open from Shift+F10/the Menu key at the selected row and the first group header (M182, `ui_kittest_context_menu.rs`). R12/R13 -> L92. |
+| Datasheet | `crates/datacraft-ui/src/datasheet/` | met | R14 cell keys (`ui_kittest_edit.rs`); R17 boundary parse (`row_edit::parse_field_value`); R19 AutoNumber (`ui_kittest_autonumber.rs`); R20 bulk checks (`ui_kittest_clipboard.rs`); R24 truncation; R30 row windows (`ui_kittest_row_window.rs`, M174 closed in phase 155); R16/R21 close guard asks over staged edits (M181, `ui_kittest_close_guard.rs`); R27/R29 the empty query result names its cause (L91, `ui_kittest_query_empty.rs`). R12/R13 -> L90. |
 | Backstage | `crates/datacraft-ui/src/backstage/` | met | R5 backstage landing (`ui_kittest_backstage_flows.rs`); R22 failure vocabulary (`failure_text.rs`); R24 truncation shared with the status bar; R26 quiet save; R29 recent empty state (`ui_kittest_recent.rs`); R31 fact alignment (`info.rs`). R12/R13 -> L92. |
+| Tabbed workspace | `crates/datacraft-ui/src/layout/workspace.rs` | met | R21 the close guard asks over every tab-close intent and the window close (M181, `ui_kittest_close_guard.rs`); R11 the active tab's menu opens from Shift+F10/the Menu key (M182, `ui_kittest_context_menu.rs`); R6 strip tooltips (`ui_kittest_tooltips.rs`). R12/R13 -> L92. |
 | Tool windows | `crates/datacraft-ui/src/windows/` | met | R8 delete confirmation (`ui_kittest_views.rs`); R14 dialog keys (`ui_kittest_dialogs.rs`); R29 notices empty state; R32 scroll and placement (`ui_kittest_tool_windows.rs`); R33 labelled fields. R12/R13 -> L90 (dialogs) and L92 (windows). |
 | Form designer + form runtime | `crates/datacraft-ui/src/design/` | met | R14 field keys (`ui_kittest_form_edit.rs`); R17 boundary parse (`flows_cells.rs`); R28 tokens; R33 `labelled_by` on control fields; R34 selection ring (M120). R12/R13 -> L90. |
 | Report designer + print preview | `crates/datacraft-ui/src/report_design/` | met | R1 preview stays in the document; R26 quiet preview; R29 empty report; R35 token geometry (`ui_kittest_report_preview.rs`). R12/R13 -> L92. |

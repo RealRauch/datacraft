@@ -879,10 +879,10 @@
 | 155.3 | M180: two-axis review protocol in UI-DESIGN-REVIEW.md — rule column, blocking severity, labelled aesthetic findings | ✅ |
 | 155.4 | M180: desk pass over the seven surface groups; matrix filled with evidence or gap; every gap filed as its own item (no UI code) | ✅ |
 | 155.5 | Documentation wiring (ARCHITECTURE §12, AGENTS §9, CHANGELOG), canonical verification set and phase gate | ✅ |
-| 156.1 | M181: guard every close path for staged edits — confirm apply/discard/cancel, viewport close guard, kittest each path | 🔄 |
-| 156.2 | M182: keyboard path for every context menu — Shift+F10/Menu key at the focused anchor, shortcut where menu-only, kittest, F1 page | ⬜ |
-| 156.3 | L91: query-result empty state distinguishes no-match from empty source and names the next action — kittest both, German catalog | ⬜ |
-| 156.4 | Documentation (UI-GUIDELINES matrix, handbook/F1, CHANGELOG), canonical verification set and phase gate | ⬜ |
+| 156.1 | M181: guard every close path for staged edits — confirm apply/discard/cancel, viewport close guard, kittest each path | ✅ |
+| 156.2 | M182: keyboard path for every context menu — Shift+F10/Menu key at the focused anchor, shortcut where menu-only, kittest, F1 page | ✅ |
+| 156.3 | L91: query-result empty state distinguishes no-match from empty source and names the next action — kittest both, German catalog | ✅ |
+| 156.4 | Documentation (UI-GUIDELINES matrix, handbook/F1, CHANGELOG), canonical verification set and phase gate | 🔄 |
 | 157.1 | M187: keyless batch writes succeed — RED two-row keyless batch test, empty-key guard in KeySets, keyed contracts stay green | ⬜ |
 | 157.2 | L94: CSV/XLSX size budget — try_reserve, one preflight reason across bus/UI/CLI/MCP, below-budget behaviour byte-identical, fixtures untouched | ⬜ |
 | 157.3 | L93: backfill ARCHITECTURE §13 rows 114–155 and add the phase-gate row rule | ⬜ |

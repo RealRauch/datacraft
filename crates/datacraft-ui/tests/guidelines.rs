@@ -34,11 +34,12 @@ const TAGS: [&str; 5] = [
 ];
 const MATRIX_HEADER: &str = "| Surface group | UI module | Status | Evidence |";
 const STATUSES: [&str; 3] = ["met", "gap", "unverified"];
-const SURFACE_GROUPS: [&str; 7] = [
+const SURFACE_GROUPS: [&str; 8] = [
     "Ribbon + Quick Access Toolbar",
     "Navigation pane",
     "Datasheet",
     "Backstage",
+    "Tabbed workspace",
     "Tool windows",
     "Form designer + form runtime",
     "Report designer + print preview",
@@ -233,7 +234,7 @@ fn the_review_cites_only_rules_that_exist() {
 }
 
 #[test]
-fn the_traceability_matrix_covers_all_seven_surface_groups() {
+fn the_traceability_matrix_covers_all_surface_groups() {
     let text = rulebook();
     let matrix = text
         .split("## Traceability matrix")

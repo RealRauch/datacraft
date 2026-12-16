@@ -16,3 +16,4 @@ The Windows/Linux and macOS columns come from the same platform-aware formatter 
 | Show or hide the navigation pane. | `F11` | `F11` |
 | Open the New page of the File backstage. | `Ctrl+N` | `⌘N` |
 | Open the Open page of the File backstage. | `Ctrl+O` | `⌘O` |
+| Open the context menu of the focused row, column or tab. | `Shift+F10` | `Shift+F10` |

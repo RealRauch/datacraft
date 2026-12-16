@@ -9,6 +9,15 @@ crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com)
 *Next version: 0.2.5 (patch).*
 
 ### Added
+- ui: Shift+F10 and the Menu key open the focused surface's context menu - the
+  active tab's strip menu (close others/left/right/all), the navigation
+  selection's row menu, and the datasheet's focus-cell and selected-column
+  header menus while the grid holds the keyboard focus; the shortcut joins
+  the F1 list (phase 156, M182).
+- ui: the empty query result names its cause and the next action - criteria
+  miss (clear or edit in the query design), empty source table (named, open
+  it to add records) or native SQL (edit and run again); non-empty results
+  stay count-only (phase 156, L91).
 - jet: write sessions commit only the changed pages in place - the pre-images
   go into `<database>.datacraft-journal` (fsync, per-page re-encryption, page-0
   tail counter, unlink as the commit point) and a matching journal is restored
@@ -58,6 +67,11 @@ crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com)
   (phase 135, M156).
 
 ### Fixed
+- ui: closing a tab, the tabs to one side, all tabs or the window with staged
+  datasheet edits asks first - a confirmation applies the pending batches and
+  then closes, a cancel keeps the tab(s) and their batch; no close path
+  discards staged work silently any more (phase 156, M181; the backstage
+  Close Database path stays open as M188).
 - jet: index-range lookups answer `None` for two open bounds instead of panicking, WHERE detection is
   ASCII-safe and whitespace-aware, and a corrupt index read propagates instead of
   silently degrading to a full scan; the interior descent binary-searches its separators and the
