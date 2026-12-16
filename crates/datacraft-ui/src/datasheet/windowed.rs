@@ -134,6 +134,9 @@ pub(crate) fn windowed_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
             locked: true,
             max_height: None,
             trailing_width: None,
+            context_cell: false,
+            context_header_col: None,
+            keyboard_focus: None,
         },
         GridCallbacks {
             on_select: &mut on_select,

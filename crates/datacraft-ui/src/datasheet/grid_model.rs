@@ -72,6 +72,18 @@ pub(crate) struct Grid<'a> {
     /// (phase 127, L69): `Some` on a writable table's datasheet, `None`
     /// everywhere else. The body's scroll content grows by it.
     pub trailing_width: Option<f32>,
+    /// The keyboard's cell-menu request (step 156.2, item M182): the
+    /// focus cell's menu opens through the seam this frame. Only the
+    /// datasheet host computes it; the other grids stay pointer-only.
+    pub context_cell: bool,
+    /// The keyboard's header-menu request (step 156.2, item M182): the
+    /// named column's header menu opens this frame.
+    pub context_header_col: Option<usize>,
+    /// Reports whether the grid's focus anchor holds real keyboard
+    /// focus (step 156.2, item M182) — the datasheet host stores it for
+    /// the next frame's context-menu resolution; `None` keeps embedder
+    /// grids out of the keyboard path.
+    pub keyboard_focus: Option<&'a mut bool>,
 }
 
 /// The armed in-place cell editor (step 40.4, item L23): the cell being

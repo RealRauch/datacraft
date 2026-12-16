@@ -63,6 +63,9 @@ pub(super) struct HeaderPass<'a> {
     pub field_op: Option<&'a mut dyn FnMut(super::post_grid::FieldOp)>,
     /// Width of the trailing "Click to Add" cell (phase 127, L69).
     pub trailing_width: Option<f32>,
+    /// The keyboard's header-menu request (step 156.2, item M182): the
+    /// named column's header menu opens this frame.
+    pub context_header_col: Option<usize>,
 }
 
 /// Header band: accent fill, column names with sort indicators, resize
@@ -171,7 +174,11 @@ pub(super) fn header_ui(
             Some(state) => response.on_hover_text(state),
             None => response,
         };
-        response.context_menu(|ui| {
+        // Two triggers (step 156.2, item M182): the secondary click and
+        // the keyboard's Shift+F10/the Menu key at the selected column's
+        // header open the same menu through the seam.
+        let keyboard_open = pass.context_header_col == Some(col);
+        crate::context_menu::context_menu(keyboard_open, &response, |ui| {
             if pass.select_column.is_some()
                 && ui.selectable_label(false, t("Select Column")).clicked()
             {

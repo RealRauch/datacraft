@@ -43,6 +43,8 @@ impl App {
             settings_path: None,
             position_rescued: false,
             exit_after_close: false,
+            context_menu_request: None,
+            grid_focus_armed: false,
         };
         let datasheet = DatasheetUiState {
             value_filter: None,

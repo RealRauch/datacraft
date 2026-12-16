@@ -99,6 +99,14 @@ pub struct ShellUiState {
     /// item M181): the close-guard applied every staged batch and the
     /// next frame sends the real `ViewportCommand::Close`.
     pub(crate) exit_after_close: bool,
+    /// The keyboard's one-frame context-menu request (step 156.2, item
+    /// M182): the focused surface whose menu opens during this frame's
+    /// paint. Cleared at every key pass.
+    pub(crate) context_menu_request: Option<crate::context_menu::ContextSurface>,
+    /// Whether the datasheet grid's focus anchor held real keyboard
+    /// focus in the last frame (step 156.2, item M182): the context-menu
+    /// resolution reads it to serve the grid's own menus.
+    pub(crate) grid_focus_armed: bool,
 }
 
 /// Cohesive `App` sub-state (phase 138, step 138.2; item M159).

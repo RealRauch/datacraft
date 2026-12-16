@@ -57,6 +57,9 @@ pub enum Shortcut {
     NewDatabase,
     /// Ctrl+O - opens the backstage Open page (phase 127, L69).
     OpenDatabase,
+    /// Shift+F10 or the Menu key - opens the focused surface's context
+    /// menu (step 156.2, item M182).
+    ContextMenu,
 }
 
 /// Every shortcut with its display keys and action description; the help
@@ -103,6 +106,11 @@ pub const SHORTCUT_ROWS: &[(Shortcut, &str, &str)] = &[
         "Ctrl+O",
         "Open the Open page of the File backstage.",
     ),
+    (
+        Shortcut::ContextMenu,
+        "Shift+F10",
+        "Open the context menu of the focused row, column or tab.",
+    ),
 ];
 
 /// Pure shortcut mapping over the platform command flag: ⌘S/⌘W/⌘Z/⌘N/⌘O,
@@ -135,7 +143,9 @@ pub fn shortcut(macos: bool, command: bool, shift: bool, key: egui::Key) -> Opti
         egui::Key::Escape => Some(Shortcut::CancelEdit),
         egui::Key::F1 => Some(Shortcut::ShortcutsHelp),
         egui::Key::F2 => Some(Shortcut::Rename),
+        egui::Key::F10 if shift => Some(Shortcut::ContextMenu),
         egui::Key::F11 => Some(Shortcut::NavPaneToggle),
+        egui::Key::Menu => Some(Shortcut::ContextMenu),
         _ => None,
     }
 }
@@ -178,6 +188,10 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
     app.shell.alt_down = alt_down;
 
     let (command, shift) = ctx.input(|input| (input.modifiers.command, input.modifiers.shift));
+    // The keyboard context-menu request is one frame wide (step 156.2,
+    // item M182): the surfaces read it during this frame's paint and the
+    // next key pass clears it.
+    app.shell.context_menu_request = None;
     for key in [
         egui::Key::S,
         egui::Key::W,
@@ -188,7 +202,9 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         egui::Key::Escape,
         egui::Key::F1,
         egui::Key::F2,
+        egui::Key::F10,
         egui::Key::F11,
+        egui::Key::Menu,
     ] {
         if !ctx.input(|input| input.key_pressed(key)) {
             continue;
@@ -254,6 +270,11 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             Some(Shortcut::OpenDatabase) => {
                 app.shell.active_ribbon_tab = "file";
                 app.shell.backstage_page = crate::backstage::BackstagePage::Open;
+            }
+            Some(Shortcut::ContextMenu) => {
+                // The focused surface's menu opens at its anchor during
+                // this frame's paint (step 156.2, item M182).
+                app.shell.context_menu_request = Some(app.context_menu_surface());
             }
             None => {}
         }

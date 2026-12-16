@@ -173,6 +173,9 @@ fn sql_body(app: &mut App, ui: &mut egui::Ui) {
                 locked: false,
                 max_height: Some(metrics.row_height * RESULT_MAX_ROWS),
                 trailing_width: None,
+                context_cell: false,
+                context_header_col: None,
+                keyboard_focus: None,
             },
             crate::datasheet::GridCallbacks {
                 on_select: &mut |_row: usize| {},

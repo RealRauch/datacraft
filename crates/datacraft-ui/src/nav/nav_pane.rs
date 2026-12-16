@@ -18,6 +18,7 @@ use datacraft_core::state::TabMode;
 use datacraft_core::{ObjectId, ObjectKind};
 
 use crate::app::App;
+use crate::context_menu::ContextSurface;
 use crate::i18n::{t, tr};
 
 /// Section headers (English keys; also the id-salt prefix, so automation
@@ -105,6 +106,8 @@ pub fn nav_pane_ui(app: &mut App, ui: &mut egui::Ui) {
     let mut selection_intent: Option<(Vec<ObjectId>, Option<ObjectId>)> = None;
     let current_selection = app.shell.nav_selection.clone();
     let current_anchor = app.shell.nav_anchor.clone();
+    // The keyboard's one-frame context-menu request (step 156.2, M182).
+    let context_request = app.shell.context_menu_request;
     let mut groups_intent = crate::nav_groups::GroupsIntent::default();
     let prefs_for_groups = prefs.clone().unwrap_or_default();
     let details = prefs
@@ -113,7 +116,12 @@ pub fn nav_pane_ui(app: &mut App, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().show(ui, |ui| {
         // Section: a collapsible group whose entries open from the context
         // menu (Open / Design / Delete); the header carries the sort menu.
-        let mut section = |header: &'static str, mut entries: Vec<(String, ObjectKind)>| {
+        // `first_header` anchors the keyboard's group request (M182): the
+        // pane-wide sort menu rides the first group's header.
+        let mut first_header = true;
+        let mut section = |header: &'static str,
+                           mut entries: Vec<(String, ObjectKind)>,
+                           first_header: bool| {
             entries.retain(|(name, _)| crate::nav_search::matches(&query, name));
             matched_any |= !entries.is_empty();
             if entries.is_empty() {
@@ -229,7 +237,15 @@ pub fn nav_pane_ui(app: &mut App, ui: &mut egui::Ui) {
                                     selection_intent = Some((vec![clicked.clone()], Some(clicked)));
                                 }
                             }
-                            row.context_menu(|ui| {
+                            // Two triggers (step 156.2, item M182): the
+                            // secondary click and Shift+F10/the Menu key
+                            // at the selected (anchor) row open the same
+                            // menu through the seam.
+                            let keyboard_open = context_request == Some(ContextSurface::NavRow)
+                                && current_anchor.as_ref().is_some_and(|anchor| {
+                                    anchor.kind == kind && anchor.name == name
+                                });
+                            crate::context_menu::context_menu(keyboard_open, &row, |ui| {
                                 let multi = if is_selected && current_selection.len() > 1 {
                                     Some(current_selection.as_slice())
                                 } else {
@@ -259,7 +275,12 @@ pub fn nav_pane_ui(app: &mut App, ui: &mut egui::Ui) {
                         });
                     }
                 });
-            group.header_response.context_menu(|ui| {
+            // The keyboard's group request anchors at the first group
+            // header (step 156.2, item M182) — the sort commands live
+            // only in this menu.
+            let header_keyboard_open =
+                context_request == Some(ContextSurface::NavGroup) && first_header;
+            crate::context_menu::context_menu(header_keyboard_open, &group.header_response, |ui| {
                 let by_name = ui
                     .push_id(format!("nav.{header}.menu.sort_name"), |ui| {
                         ui.selectable_label(
@@ -303,7 +324,8 @@ pub fn nav_pane_ui(app: &mut App, ui: &mut egui::Ui) {
             crate::nav_sections::tree_sections(db)
         };
         for (header, entries) in sections {
-            section(header, entries);
+            section(header, entries, first_header);
+            first_header = false;
         }
 
         // Local groups (step 92.5, item L48): the user's custom groups

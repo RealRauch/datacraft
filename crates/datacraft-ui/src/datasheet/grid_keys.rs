@@ -31,6 +31,10 @@ pub(crate) struct GridKeys {
     pub follow_key: bool,
     pub clear_intent: bool,
     pub delete_intent: bool,
+    /// Whether the grid's focus anchor holds real keyboard focus (step
+    /// 156.2, item M182) — the context-menu resolution reads it to
+    /// serve the grid's own menus.
+    pub keyboard_focus: bool,
 }
 
 /// Reads the navigation gate and every key of this frame, consumed so no
@@ -132,6 +136,11 @@ pub(crate) fn grid_keys(
     let del = wants_nav && delete_allowed && !locked && read_delete_key(ui);
     let clear_intent = del && extended && body_len > 0;
     let delete_intent = del && !extended && body_len > 0;
+    // The strict keyboard-focus signal (step 156.2, item M182): hover
+    // arming is pointer business — only a real focus (Tab into the grid
+    // or a selector click's request_focus) makes the grid the keyboard's
+    // context-menu target.
+    let keyboard_focus = ui.ctx().memory(|memory| memory.has_focus(anchor_id));
     GridKeys {
         nav,
         select_all,
@@ -142,5 +151,6 @@ pub(crate) fn grid_keys(
         follow_key,
         clear_intent,
         delete_intent,
+        keyboard_focus,
     }
 }

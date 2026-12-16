@@ -123,6 +123,18 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
     // The tab's selection (step 86.1, item M101): clamped against the
     // currently loaded bounds at read time — the survival rule.
     let selection = app.selection(tab.id, row_count, columns.len());
+    // The keyboard's context-menu request for this grid (step 156.2,
+    // item M182): the datasheet owns the request while its focus anchor
+    // held the keyboard focus last frame. The grid reports the fresh
+    // arming back below.
+    let grid_armed = app.shell.grid_focus_armed;
+    let request = app.shell.context_menu_request;
+    let context_cell =
+        grid_armed && request == Some(crate::context_menu::ContextSurface::DatasheetCell);
+    let context_header_col = (grid_armed
+        && request == Some(crate::context_menu::ContextSurface::DatasheetHeader))
+    .then(|| selection.focus_cell().col);
+    let mut grid_keyboard_focus = false;
     let sorts: Vec<SortOrder> = columns
         .iter()
         .map(|column| {
@@ -270,6 +282,9 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
                     locked,
                     max_height: None,
                     trailing_width: can_alter.then_some(120.0),
+                    context_cell,
+                    context_header_col,
+                    keyboard_focus: Some(&mut grid_keyboard_focus),
                 },
                 crate::datasheet::GridCallbacks {
                     on_select: &mut on_select,
@@ -295,6 +310,9 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
                 },
             );
         });
+        // The fresh arming rides to the next frame's context-menu
+        // resolution (step 156.2, item M182).
+        app.shell.grid_focus_armed = grid_keyboard_focus;
     }
     post_grid::apply_fields(app, &tab.object_name, &columns, field_intents);
     post_grid::apply_freeze(app, tab.id, freeze_intent);

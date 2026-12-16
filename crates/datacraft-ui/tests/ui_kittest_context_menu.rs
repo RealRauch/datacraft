@@ -90,6 +90,17 @@ fn labels(harness: &Harness<'static, App>) -> Vec<String> {
         .collect()
 }
 
+/// Clicks the navigation pane's row for `name` — the pane paints before
+/// the workspace, so the first labelled node is the row, not the tab.
+fn click_nav_row(harness: &mut Harness<'static, App>, name: &str) {
+    harness
+        .get_all_by_label(name)
+        .next()
+        .expect("the navigation row")
+        .click();
+    harness.run();
+}
+
 /// Presses Shift+F10 — the Windows context-menu convention.
 fn press_shift_f10(harness: &mut Harness<'static, App>) {
     harness.event_modifiers(
@@ -102,6 +113,16 @@ fn press_shift_f10(harness: &mut Harness<'static, App>) {
         },
         egui::Modifiers::SHIFT,
     );
+    harness.run();
+    harness.run();
+}
+
+/// Shift+clicks the labelled node (a header's extension click selects
+/// its column).
+fn shift_click(harness: &mut Harness<'static, App>, label: &str) {
+    harness
+        .get_by_label(label)
+        .click_modifiers(egui::Modifiers::SHIFT);
     harness.run();
     harness.run();
 }
@@ -156,8 +177,7 @@ fn shift_f10_opens_the_selected_navigation_row_menu() {
 
     // A plain click selects the row and makes it the range anchor — the
     // navigation pane's focus for the keyboard request.
-    harness.get_by_label("Alpha").click();
-    harness.run();
+    click_nav_row(&mut harness, "Alpha");
     press_shift_f10(&mut harness);
 
     let tree = labels(&harness).join("|");
@@ -167,8 +187,8 @@ fn shift_f10_opens_the_selected_navigation_row_menu() {
     );
 }
 
-/// Clicking a header selects its column; Shift+F10 opens that column's
-/// header menu — freeze/hide and the sort commands become reachable
+/// With the grid's keyboard focus armed, a selected column's header menu
+/// opens on Shift+F10 — freeze and the sort commands become reachable
 /// (M182).
 #[test]
 fn shift_f10_opens_the_selected_column_header_menu() {
@@ -176,10 +196,12 @@ fn shift_f10_opens_the_selected_column_header_menu() {
     harness.run();
     harness.run();
 
-    // A plain header click cycles the sort AND selects the column; the
-    // column selection is the header menu's keyboard anchor.
-    harness.get_by_label("Id").click();
-    harness.run();
+    // The shift+click selects the header's column; the row-selector
+    // click then arms the grid's keyboard focus (the step 40.3 gate) —
+    // the header menu's keyboard anchor is the selected column, and a
+    // selector click only moves the record cursor.
+    shift_click(&mut harness, "Id");
+    harness.get_by_label("     1").click();
     harness.run();
     press_shift_f10(&mut harness);
 

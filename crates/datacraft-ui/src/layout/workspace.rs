@@ -16,6 +16,7 @@ use datacraft_core::state::TabMode;
 
 use crate::app::App;
 use crate::app::close_guard::CloseScope;
+use crate::context_menu::ContextSurface;
 use crate::i18n::t;
 use crate::theme::tokens;
 
@@ -64,6 +65,7 @@ pub fn workspace_ui(app: &mut App, ui: &mut egui::Ui) {
                     None
                 }
             });
+            let request = app.shell.context_menu_request;
             let strip = egui::ScrollArea::horizontal()
                 .id_salt(scroll_id)
                 .auto_shrink([false, true]);
@@ -82,7 +84,13 @@ pub fn workspace_ui(app: &mut App, ui: &mut egui::Ui) {
                             if label.middle_clicked() {
                                 intent = Some(WorkspaceIntent::Close(tab.id));
                             }
-                            label.context_menu(|ui| {
+                            // Two triggers (step 156.2, item M182): the
+                            // secondary click and Shift+F10/the Menu key
+                            // at the focused (active) tab open the same
+                            // menu through the seam.
+                            let keyboard_open =
+                                request == Some(ContextSurface::ActiveTab) && is_active;
+                            crate::context_menu::context_menu(keyboard_open, &label, |ui| {
                                 if menu_item(
                                     ui,
                                     format!("{}.menu.close", tab.ui_test_id),

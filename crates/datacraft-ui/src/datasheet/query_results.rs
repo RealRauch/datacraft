@@ -94,6 +94,9 @@ pub(crate) fn query_results_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::
                 locked: false,
                 max_height: None,
                 trailing_width: None,
+                context_cell: false,
+                context_header_col: None,
+                keyboard_focus: None,
             },
             crate::datasheet::GridCallbacks {
                 on_select: &mut on_select,

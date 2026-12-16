@@ -40,6 +40,9 @@ pub(super) struct HeaderBand<'a> {
     pub field_op: Option<&'a mut dyn FnMut(FieldOp)>,
     /// Width of the trailing "Click to Add" cell.
     pub trailing_width: Option<f32>,
+    /// The keyboard's header-menu request (step 156.2, item M182): the
+    /// named column's header menu opens this frame.
+    pub context_header_col: Option<usize>,
 }
 
 /// Paints the header for `columns`; returns `(total_width, frozen_total)`.
@@ -73,6 +76,7 @@ pub(super) fn header_band(
         selection: band.selection,
         field_op: band.field_op,
         trailing_width: band.trailing_width,
+        context_header_col: band.context_header_col,
     };
     header_ui(ui, metrics, columns, widths, sort_orders, &mut header);
     let total_width: f32 = widths.iter().sum::<f32>() + band.trailing_width.unwrap_or(0.0);

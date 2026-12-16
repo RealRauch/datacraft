@@ -71,6 +71,9 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
         locked,
         max_height,
         trailing_width,
+        context_cell,
+        context_header_col,
+        keyboard_focus,
     } = grid;
     let mut edit = edit;
     let frozen = frozen.min(widths.len());
@@ -91,6 +94,7 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
             follow_key,
             clear_intent,
             delete_intent,
+            keyboard_focus: anchor_focus,
         },
     ) = super::grid_keys::gated_keys(
         ui,
@@ -101,6 +105,12 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
         locked,
         delete_reason.is_none(),
     );
+    // The keyboard-focus report rides to the host (step 156.2, M182).
+    if let Some(report) = keyboard_focus {
+        *report = anchor_focus;
+    }
+    // The focus cell anchors the keyboard's cell menu (step 156.2, M182).
+    let focus_cell = selection.focus_cell();
     let viewport_height = (ui.available_height() - metrics.header_height).max(metrics.row_height);
     let follow_target = nav
         .as_ref()
@@ -131,6 +141,7 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
             selection,
             field_op: on_field,
             trailing_width,
+            context_header_col,
         },
     );
     let body_viewport = (ui.available_width() - SELECTOR_WIDTH).max(0.0);
@@ -337,12 +348,18 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
                     );
                     // Zoom intents (step 86.4, item M102); see
                     // grid_cells — a zooming click never arms the editor.
+                    // The keyboard's cell-menu request rides along
+                    // (step 156.2, item M182): the focus cell's menu
+                    // opens through the seam.
+                    let keyboard_open =
+                        context_cell && (focus_cell.row, focus_cell.col) == (row_idx, col);
                     let zoomed = super::grid_cells::cell_zoom_interactions(
                         ui,
                         &response,
                         row_idx,
                         col,
                         edit_restricted,
+                        keyboard_open,
                         super::grid_cells::ZoomCallbacks {
                             on_zoom: &mut on_zoom,
                             follow_labels: follow_targets

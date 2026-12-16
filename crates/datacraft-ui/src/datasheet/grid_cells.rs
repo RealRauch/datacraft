@@ -25,6 +25,7 @@ pub(super) fn cell_zoom_interactions(
     row: usize,
     col: usize,
     edit_restricted: bool,
+    keyboard_open: bool,
     callbacks: ZoomCallbacks<'_, '_>,
 ) -> bool {
     let ZoomCallbacks {
@@ -45,7 +46,10 @@ pub(super) fn cell_zoom_interactions(
     }
     let mut zoom_menu: Option<(usize, usize)> = None;
     let mut follow: Option<usize> = None;
-    response.context_menu(|ui| {
+    // Two triggers (step 156.2, item M182): the secondary click and the
+    // keyboard's Shift+F10/the Menu key at the focus cell open the same
+    // menu through the seam.
+    crate::context_menu::context_menu(keyboard_open, response, |ui| {
         // The menu is open for this cell (step 87.2, item M103): the
         // caller deduplicates its count reads against the answered map.
         if let Some(callback) = on_follow_menu.as_mut() {
