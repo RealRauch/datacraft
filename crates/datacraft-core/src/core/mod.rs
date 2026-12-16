@@ -157,7 +157,7 @@ impl Core {
             // (step 27.1, M12): the decoded expression dialect runs on the
             // phase-15 expression service; anything outside it answers a
             // precise `Unsupported`.
-            let mut sources = Vec::with_capacity(native.tables.len());
+            let mut tables = Vec::with_capacity(native.tables.len());
             for table in &native.tables {
                 let Some(source) = db
                     .tables
@@ -169,12 +169,11 @@ impl Core {
                         native.name
                     ));
                 };
-                let rows = self
-                    .narrowed_source_rows(source, &native.criteria)
-                    .map_err(|error| error.to_string())?;
-                sources.push((source, rows));
+                tables.push(source);
             }
-            return crate::native_exec::run(native, &sources).map_err(|e| e.to_string());
+            let mut rows = index_narrow::CoreRowSource::new(self, &native.criteria);
+            return crate::native_exec::run_with_source(native, &tables, &mut rows)
+                .map_err(|e| e.to_string());
         };
         let Some(source) = db
             .tables

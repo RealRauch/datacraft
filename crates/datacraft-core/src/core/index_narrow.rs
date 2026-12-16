@@ -8,6 +8,9 @@
 //! parser is deliberately strict and answers `None` outside the exact
 //! `<field> = <literal>` shape.
 
+use std::rc::Rc;
+
+use crate::native_exec::{NativeExecError, RowSource};
 use crate::query_criteria::{Predicate, parse_predicate};
 use crate::schema::{FieldValue, TableDef};
 
@@ -203,6 +206,60 @@ impl crate::core::Core {
                 len: usize::MAX,
             },
         )
+    }
+}
+
+/// The core's lazy row access for native queries (phase 154, item M175):
+/// scans apply the existing criteria narrowing, equality probes go through
+/// the port's physical index seam and errors propagate as precise source
+/// failures instead of falling back to a scan.
+pub(crate) struct CoreRowSource<'a> {
+    core: &'a crate::core::Core,
+    criteria: &'a [String],
+}
+
+impl<'a> CoreRowSource<'a> {
+    pub(crate) fn new(core: &'a crate::core::Core, criteria: &'a [String]) -> Self {
+        Self { core, criteria }
+    }
+}
+
+impl RowSource for CoreRowSource<'_> {
+    fn rows(&mut self, table: &TableDef) -> Result<Rc<Vec<Vec<FieldValue>>>, NativeExecError> {
+        self.core
+            .narrowed_source_rows(table, self.criteria)
+            .map(Rc::new)
+            .map_err(|error| NativeExecError::SourceRead {
+                table: table.name.clone(),
+                detail: error.to_string(),
+            })
+    }
+
+    fn rows_matching(
+        &mut self,
+        table: &TableDef,
+        column: &str,
+        value: &FieldValue,
+    ) -> Result<Option<Rc<Vec<Vec<FieldValue>>>>, NativeExecError> {
+        self.core
+            .port
+            .read_matching_rows(&table.name, column, value)
+            .map(|rows| rows.map(Rc::new))
+            .map_err(|error| NativeExecError::SourceRead {
+                table: table.name.clone(),
+                detail: format!("index read failed: {error}"),
+            })
+    }
+
+    fn row_estimate(&mut self, table: &TableDef) -> usize {
+        let narrowed = self.criteria.iter().any(|criterion| {
+            simple_equality(criterion, table, &table.name).is_some()
+                || simple_range(criterion, table, &table.name).is_some()
+        });
+        if narrowed {
+            return 0;
+        }
+        self.core.port.row_count(&table.name).unwrap_or(usize::MAX)
     }
 }
 

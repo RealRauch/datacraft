@@ -17,6 +17,7 @@
 //! protects the process from crafted cartesian joins (LESSONS #7).
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use crate::native_query::{NativeQuery, NativeQueryKind};
 use crate::query_engine::QueryResult;
@@ -25,11 +26,70 @@ use datacraft_types::{FieldValue, TableDef};
 mod join;
 mod project;
 
-use join::{JoinPlan, PartialRow};
+use join::{JoinBinding, JoinPlan, PartialRow};
 use project::{OrderKey, Projection, filter_rows, parse_column, parse_expression};
 
 /// Deterministic guard against crafted cartesian joins.
 pub const MAX_JOINED_ROWS: usize = 1_000_000;
+
+/// Row access for native execution: full scans (with any query-criteria
+/// narrowing already applied by the provider) plus equality probes through
+/// a physical index (phase 154, item M175).
+pub trait RowSource {
+    /// All candidate rows of one FROM table.
+    fn rows(&mut self, table: &TableDef) -> Result<Rc<Vec<Vec<FieldValue>>>, NativeExecError>;
+    /// Rows whose `column` equals `value` through a physical index, or
+    /// `None` when no applicable index exists (the join then scans).
+    fn rows_matching(
+        &mut self,
+        table: &TableDef,
+        column: &str,
+        value: &FieldValue,
+    ) -> Result<Option<Rc<Vec<Vec<FieldValue>>>>, NativeExecError>;
+    /// Rough row-count estimate used to choose the join's driving side;
+    /// ties and unknown estimates keep the decoded FROM order.
+    fn row_estimate(&mut self, table: &TableDef) -> usize {
+        let _ = table;
+        usize::MAX
+    }
+}
+
+/// In-memory source wrapper for the materialized `run` API; it never
+/// probes, so its joins keep the decoded order and full scans.
+struct MaterializedRows {
+    tables: Vec<(String, Rc<Vec<Vec<FieldValue>>>)>,
+}
+
+impl MaterializedRows {
+    fn new(sources: &[(&TableDef, Vec<Vec<FieldValue>>)]) -> Self {
+        Self {
+            tables: sources
+                .iter()
+                .map(|(table, rows)| (table.name.clone(), Rc::new(rows.clone())))
+                .collect(),
+        }
+    }
+}
+
+impl RowSource for MaterializedRows {
+    fn rows(&mut self, table: &TableDef) -> Result<Rc<Vec<Vec<FieldValue>>>, NativeExecError> {
+        Ok(self
+            .tables
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(&table.name))
+            .map_or_else(|| Rc::new(Vec::new()), |(_, rows)| Rc::clone(rows)))
+    }
+
+    fn rows_matching(
+        &mut self,
+        table: &TableDef,
+        column: &str,
+        value: &FieldValue,
+    ) -> Result<Option<Rc<Vec<Vec<FieldValue>>>>, NativeExecError> {
+        let _ = (table, column, value);
+        Ok(None)
+    }
+}
 
 /// Why a native query could not execute; every variant carries a precise,
 /// locatable detail.
@@ -71,6 +131,13 @@ pub enum NativeExecError {
         /// The configured limit.
         limit: usize,
     },
+    /// A provider read failed (phase 154, M175).
+    SourceRead {
+        /// The table whose read failed.
+        table: String,
+        /// Concrete, locatable detail.
+        detail: String,
+    },
 }
 
 impl std::fmt::Display for NativeExecError {
@@ -97,6 +164,9 @@ impl std::fmt::Display for NativeExecError {
                 f,
                 "the query would materialize {rows} joined rows — the limit is {limit}"
             ),
+            Self::SourceRead { table, detail } => {
+                write!(f, "reading table {table:?} failed: {detail}")
+            }
         }
     }
 }
@@ -118,10 +188,31 @@ fn run_with_limit(
     sources: &[(&TableDef, Vec<Vec<FieldValue>>)],
     limit: usize,
 ) -> Result<QueryResult, NativeExecError> {
+    let tables: Vec<&TableDef> = sources.iter().map(|(table, _)| *table).collect();
+    let mut provider = MaterializedRows::new(sources);
+    run_source_with_limit(query, &tables, &mut provider, limit)
+}
+
+/// Executes one decoded native query over a lazy row source (phase 154,
+/// item M175): the smaller side drives equality joins and the partner is
+/// probed through a physical index instead of being materialized whole.
+pub fn run_with_source(
+    query: &NativeQuery,
+    tables: &[&TableDef],
+    source: &mut dyn RowSource,
+) -> Result<QueryResult, NativeExecError> {
+    run_source_with_limit(query, tables, source, MAX_JOINED_ROWS)
+}
+
+fn run_source_with_limit(
+    query: &NativeQuery,
+    tables: &[&TableDef],
+    source: &mut dyn RowSource,
+    limit: usize,
+) -> Result<QueryResult, NativeExecError> {
     validate_query(query)?;
 
     let mut from_tables: Vec<&TableDef> = Vec::new();
-    let mut from_rows: Vec<&[Vec<FieldValue>]> = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
     for name in &query.tables {
         if !seen.insert(name.to_lowercase()) {
@@ -131,36 +222,51 @@ fn run_with_limit(
                 query.name
             ));
         }
-        let Some((table, rows)) = sources
+        let Some(table) = tables
             .iter()
-            .find(|(table, _)| table.name.eq_ignore_ascii_case(name))
+            .find(|table| table.name.eq_ignore_ascii_case(name))
         else {
             return Err(NativeExecError::UnknownTable {
                 table: name.clone(),
             });
         };
-        from_tables.push(*table);
-        from_rows.push(rows.as_slice());
+        from_tables.push(table);
     }
     let unique_bare = project::unique_bare_fields(&from_tables);
-
-    let mut bound = vec![false; from_tables.len()];
-    bound[0] = true;
-    let mut rows: Vec<PartialRow> = from_rows[0]
-        .iter()
-        .map(|values| {
-            let mut cells = vec![None; from_tables.len()];
-            cells[0] = Some(values.clone());
-            PartialRow { cells }
-        })
-        .collect();
-    join::check_limit(rows.len(), limit)?;
 
     let mut pending: Vec<JoinPlan> = query
         .joins
         .iter()
         .map(|join| join::parse(join, &from_tables))
         .collect::<Result<_, _>>()?;
+
+    let component = join::leading_component(&pending, from_tables.len());
+    let mut start = 0;
+    let mut best = usize::MAX;
+    for position in 0..from_tables.len() {
+        if !component[position] {
+            continue;
+        }
+        let estimate = source.row_estimate(from_tables[position]);
+        if estimate < best {
+            best = estimate;
+            start = position;
+        }
+    }
+
+    let mut bound = vec![false; from_tables.len()];
+    bound[start] = true;
+    let start_rows = source.rows(from_tables[start])?;
+    let mut rows: Vec<PartialRow> = start_rows
+        .iter()
+        .map(|values| {
+            let mut cells = vec![None; from_tables.len()];
+            cells[start] = Some(values.clone());
+            PartialRow { cells }
+        })
+        .collect();
+    join::check_limit(rows.len(), limit)?;
+
     loop {
         let mut applied = false;
         let mut index = 0;
@@ -192,18 +298,50 @@ fn run_with_limit(
                     } else {
                         (plan.b.0, plan.b.1, plan.a.0, plan.a.1)
                     };
-                    rows = join::bind_new(
-                        rows,
-                        from_tables[new_pos],
-                        from_rows[new_pos],
-                        new_pos,
-                        new_col,
-                        bound_pos,
-                        bound_col,
-                        plan.kind,
-                        new_is_a,
-                        limit,
-                    )?;
+                    if join::keeps_new(plan.kind, new_is_a) {
+                        let new_rows = source.rows(from_tables[new_pos])?;
+                        rows = join::bind_new(
+                            rows,
+                            from_tables[new_pos],
+                            &new_rows,
+                            new_pos,
+                            new_col,
+                            bound_pos,
+                            bound_col,
+                            plan.kind,
+                            new_is_a,
+                            limit,
+                        )?;
+                    } else {
+                        let binding = JoinBinding {
+                            new_pos,
+                            new_col,
+                            bound_pos,
+                            bound_col,
+                            kind: plan.kind,
+                            new_is_a,
+                        };
+                        let probed =
+                            join::bind_probed(source, &rows, from_tables[new_pos], binding, limit)?;
+                        rows = match probed {
+                            Some(next) => next,
+                            None => {
+                                let new_rows = source.rows(from_tables[new_pos])?;
+                                join::bind_new(
+                                    rows,
+                                    from_tables[new_pos],
+                                    &new_rows,
+                                    new_pos,
+                                    new_col,
+                                    bound_pos,
+                                    bound_col,
+                                    plan.kind,
+                                    new_is_a,
+                                    limit,
+                                )?
+                            }
+                        };
+                    }
                     bound[new_pos] = true;
                     pending.remove(index);
                     applied = true;
@@ -223,7 +361,8 @@ fn run_with_limit(
     }
     for position in 0..from_tables.len() {
         if !bound[position] {
-            rows = join::cross(rows, position, from_rows[position], limit)?;
+            let cross_rows = source.rows(from_tables[position])?;
+            rows = join::cross(rows, position, &cross_rows, limit)?;
         }
     }
 

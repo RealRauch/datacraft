@@ -103,6 +103,101 @@ pub(crate) fn parse(
     })
 }
 
+/// Resolved operands of one join step binding a new table (phase 154,
+/// M175).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct JoinBinding {
+    pub(crate) new_pos: usize,
+    pub(crate) new_col: usize,
+    pub(crate) bound_pos: usize,
+    pub(crate) bound_col: usize,
+    pub(crate) kind: NativeJoinKind,
+    pub(crate) new_is_a: bool,
+}
+
+/// Which side an outer join preserves when a new table binds:
+/// `(keep_bound, keep_new)`. A preserved new side needs its whole scan so
+/// unmatched rows can be emitted; a non-preserved new side can be probed.
+pub(super) fn keep_flags(kind: NativeJoinKind, new_is_a: bool) -> (bool, bool) {
+    match kind {
+        NativeJoinKind::Inner => (false, false),
+        NativeJoinKind::Left if new_is_a => (false, true),
+        NativeJoinKind::Left => (true, false),
+        NativeJoinKind::Right if new_is_a => (true, false),
+        NativeJoinKind::Right => (false, true),
+    }
+}
+
+pub(super) fn keeps_new(kind: NativeJoinKind, new_is_a: bool) -> bool {
+    keep_flags(kind, new_is_a).1
+}
+
+/// Table positions reachable from the leading FROM table through joins.
+/// Starting anywhere else could turn a refused unconnected join into a
+/// different query (phase 154, M175).
+pub(super) fn leading_component(plans: &[JoinPlan], table_count: usize) -> Vec<bool> {
+    let mut reachable = vec![false; table_count];
+    if table_count == 0 {
+        return reachable;
+    }
+    reachable[0] = true;
+    loop {
+        let mut changed = false;
+        for plan in plans {
+            let (a, b) = (plan.a.0, plan.b.0);
+            if reachable[a] != reachable[b] {
+                reachable[a] = true;
+                reachable[b] = true;
+                changed = true;
+            }
+        }
+        if !changed {
+            return reachable;
+        }
+    }
+}
+
+/// Joins one unbound table onto the partial rows by probing the physical
+/// index for every bound key (phase 154, M175). `Ok(None)` means the
+/// provider has no applicable index; the caller then scans and retries.
+pub(crate) fn bind_probed(
+    source: &mut dyn crate::native_exec::RowSource,
+    rows: &[PartialRow],
+    new_table: &TableDef,
+    binding: JoinBinding,
+    limit: usize,
+) -> Result<Option<Vec<PartialRow>>, NativeExecError> {
+    let (keep_bound, _) = keep_flags(binding.kind, binding.new_is_a);
+    let column = &new_table.fields[binding.new_col].name;
+    let mut out = Vec::new();
+    for row in rows {
+        let bound_value = row.value(binding.bound_pos, binding.bound_col);
+        let mut any = false;
+        if !matches!(bound_value, FieldValue::Null) {
+            let Some(candidates) = source.rows_matching(new_table, column, &bound_value)? else {
+                return Ok(None);
+            };
+            for candidate in candidates.iter() {
+                if !equal(&bound_value, &candidate[binding.new_col]) {
+                    continue;
+                }
+                let mut next = row.clone();
+                next.cells[binding.new_pos] = Some(candidate.clone());
+                out.push(next);
+                any = true;
+                check_limit(out.len(), limit)?;
+            }
+        }
+        if !any && keep_bound {
+            let mut next = row.clone();
+            next.cells[binding.new_pos] = Some(vec![FieldValue::Null; new_table.fields.len()]);
+            out.push(next);
+            check_limit(out.len(), limit)?;
+        }
+    }
+    Ok(Some(out))
+}
+
 /// Joins one unbound table onto the partial rows.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bind_new(
@@ -117,13 +212,7 @@ pub(crate) fn bind_new(
     new_is_a: bool,
     limit: usize,
 ) -> Result<Vec<PartialRow>, NativeExecError> {
-    let (keep_bound, keep_new) = match kind {
-        NativeJoinKind::Inner => (false, false),
-        NativeJoinKind::Left if new_is_a => (false, true),
-        NativeJoinKind::Left => (true, false),
-        NativeJoinKind::Right if new_is_a => (true, false),
-        NativeJoinKind::Right => (false, true),
-    };
+    let (keep_bound, keep_new) = keep_flags(kind, new_is_a);
     let width = rows
         .first()
         .map_or(new_pos + 1, |row| row.cells.len())

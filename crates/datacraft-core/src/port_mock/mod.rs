@@ -9,6 +9,15 @@ use crate::port::{
 };
 use crate::schema::{FieldValue, TableDef};
 
+type EqualityIndexRow = (String, String, FieldValue, Vec<Vec<FieldValue>>);
+type RangeIndexRow = (
+    String,
+    String,
+    Option<FieldValue>,
+    Option<FieldValue>,
+    Vec<Vec<FieldValue>>,
+);
+
 /// In-memory backend for headless tests and early UI wiring (no filesystem
 /// involvement).
 #[derive(Debug, Default)]
@@ -50,16 +59,10 @@ pub struct MockPort {
     /// keep working (phase 151, M170 propagation tests).
     index_fail: Option<String>,
     /// Canned equality results of the index read seam (table, column, value, rows).
-    index_rows: Vec<(String, String, FieldValue, Vec<Vec<FieldValue>>)>,
+    index_rows: Vec<EqualityIndexRow>,
     /// Canned range results of the index read seam
     /// (table, column, low, high, rows).
-    range_rows: Vec<(
-        String,
-        String,
-        Option<FieldValue>,
-        Option<FieldValue>,
-        Vec<Vec<FieldValue>>,
-    )>,
+    range_rows: Vec<RangeIndexRow>,
     /// How many index reads went through the test seam (phase 154, M175).
     pub index_probe_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     /// When set, `open` requires this database password (M5 tests).

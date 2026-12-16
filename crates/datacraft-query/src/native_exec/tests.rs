@@ -172,6 +172,10 @@ fn error_displays_cover_every_variant() {
             detail: "parse error".to_owned(),
         },
         NativeExecError::TooManyRows { rows: 9, limit: 1 },
+        NativeExecError::SourceRead {
+            table: "T".to_owned(),
+            detail: "gone".to_owned(),
+        },
     ];
     for variant in variants {
         assert!(!variant.to_string().is_empty(), "{variant:?}");

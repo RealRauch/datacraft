@@ -45,16 +45,26 @@ impl Core {
             .iter()
             .filter(|table| references_table(sql, &table.name))
         {
-            let narrowed = match where_clause.and_then(|clause| {
-                crate::core::index_narrow::simple_equality(clause, table, &table.name)
-            }) {
-                Some((field, value)) => {
-                    self.port
-                        .read_matching_rows(&table.name, &field, &value)
-                        .map_err(|e| format!("index read of {:?} failed: {e}", table.name))?
+            let narrowed = match where_clause {
+                Some(clause) => {
+                    if let Some((field, value)) =
+                        crate::core::index_narrow::simple_equality(clause, table, &table.name)
+                    {
+                        self.port
+                            .read_matching_rows(&table.name, &field, &value)
+                            .map_err(|e| format!("index read of {:?} failed: {e}", table.name))?
+                    } else if let Some((field, low, high)) =
+                        crate::core::index_narrow::simple_range(clause, table, &table.name)
+                    {
+                        self.port
+                            .read_range_rows(&table.name, &field, low.as_ref(), high.as_ref())
+                            .map_err(|e| format!("index read of {:?} failed: {e}", table.name))?
+                    } else {
+                        None
+                    }
                 }
-                // No simple equality clause: the table is read whole (a
-                // reader error is propagated, never a silent scan — M170).
+                // No simple equality or range clause: the table is read
+                // whole (a reader error propagates, never a silent scan — M170).
                 None => None,
             };
             let rows = match narrowed {
