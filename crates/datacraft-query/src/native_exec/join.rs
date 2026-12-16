@@ -199,33 +199,27 @@ pub(crate) fn bind_probed(
 }
 
 /// Joins one unbound table onto the partial rows.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn bind_new(
     rows: Vec<PartialRow>,
     new_table: &TableDef,
     new_rows: &[Vec<FieldValue>],
-    new_pos: usize,
-    new_col: usize,
-    bound_pos: usize,
-    bound_col: usize,
-    kind: NativeJoinKind,
-    new_is_a: bool,
+    binding: JoinBinding,
     limit: usize,
 ) -> Result<Vec<PartialRow>, NativeExecError> {
-    let (keep_bound, keep_new) = keep_flags(kind, new_is_a);
+    let (keep_bound, keep_new) = keep_flags(binding.kind, binding.new_is_a);
     let width = rows
         .first()
-        .map_or(new_pos + 1, |row| row.cells.len())
-        .max(new_pos + 1);
+        .map_or(binding.new_pos + 1, |row| row.cells.len())
+        .max(binding.new_pos + 1);
     let mut out = Vec::new();
     let mut matched = vec![false; new_rows.len()];
     for row in &rows {
-        let bound_value = row.value(bound_pos, bound_col);
+        let bound_value = row.value(binding.bound_pos, binding.bound_col);
         let mut any = false;
         for (index, candidate) in new_rows.iter().enumerate() {
-            if equal(&bound_value, &candidate[new_col]) {
+            if equal(&bound_value, &candidate[binding.new_col]) {
                 let mut next = row.clone();
-                next.cells[new_pos] = Some(candidate.clone());
+                next.cells[binding.new_pos] = Some(candidate.clone());
                 out.push(next);
                 matched[index] = true;
                 any = true;
@@ -234,7 +228,7 @@ pub(crate) fn bind_new(
         }
         if !any && keep_bound {
             let mut next = row.clone();
-            next.cells[new_pos] = Some(vec![FieldValue::Null; new_table.fields.len()]);
+            next.cells[binding.new_pos] = Some(vec![FieldValue::Null; new_table.fields.len()]);
             out.push(next);
             check_limit(out.len(), limit)?;
         }
@@ -247,7 +241,7 @@ pub(crate) fn bind_new(
             let mut next = PartialRow {
                 cells: vec![None; width],
             };
-            next.cells[new_pos] = Some(candidate.clone());
+            next.cells[binding.new_pos] = Some(candidate.clone());
             out.push(next);
             check_limit(out.len(), limit)?;
         }

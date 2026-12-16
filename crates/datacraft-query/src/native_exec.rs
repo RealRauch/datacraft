@@ -298,29 +298,19 @@ fn run_source_with_limit(
                     } else {
                         (plan.b.0, plan.b.1, plan.a.0, plan.a.1)
                     };
+                    let binding = JoinBinding {
+                        new_pos,
+                        new_col,
+                        bound_pos,
+                        bound_col,
+                        kind: plan.kind,
+                        new_is_a,
+                    };
                     if join::keeps_new(plan.kind, new_is_a) {
                         let new_rows = source.rows(from_tables[new_pos])?;
-                        rows = join::bind_new(
-                            rows,
-                            from_tables[new_pos],
-                            &new_rows,
-                            new_pos,
-                            new_col,
-                            bound_pos,
-                            bound_col,
-                            plan.kind,
-                            new_is_a,
-                            limit,
-                        )?;
+                        rows =
+                            join::bind_new(rows, from_tables[new_pos], &new_rows, binding, limit)?;
                     } else {
-                        let binding = JoinBinding {
-                            new_pos,
-                            new_col,
-                            bound_pos,
-                            bound_col,
-                            kind: plan.kind,
-                            new_is_a,
-                        };
                         let probed =
                             join::bind_probed(source, &rows, from_tables[new_pos], binding, limit)?;
                         rows = match probed {
@@ -331,12 +321,7 @@ fn run_source_with_limit(
                                     rows,
                                     from_tables[new_pos],
                                     &new_rows,
-                                    new_pos,
-                                    new_col,
-                                    bound_pos,
-                                    bound_col,
-                                    plan.kind,
-                                    new_is_a,
+                                    binding,
                                     limit,
                                 )?
                             }
