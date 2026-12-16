@@ -33,6 +33,7 @@
 use std::path::{Path, PathBuf};
 
 use calamine::{Reader, Sheets, open_workbook_auto};
+use datacraft_core::budget::{SOURCE_BUDGET_BYTES, check_source_budget};
 use datacraft_core::port::{
     DatabaseFormat, DriverCapabilities, DriverId, OpenedDatabase, PortError, Relationship,
     RowRange, window_slice,
@@ -47,16 +48,42 @@ pub(crate) struct Sheet {
 }
 
 /// One Excel workbook as a database.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ExcelPort {
     path: Option<PathBuf>,
     sheets: Vec<Sheet>,
+    /// The source-size budget (step 157.2, item L94): the documented
+    /// core constant unless a composition overrides it (the tests do).
+    budget: u64,
+}
+
+impl Default for ExcelPort {
+    fn default() -> Self {
+        Self {
+            path: None,
+            sheets: Vec::new(),
+            budget: SOURCE_BUDGET_BYTES,
+        }
+    }
 }
 
 impl ExcelPort {
     /// Creates an unattached driver.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Overrides the source-size budget in bytes (step 157.2, L94) —
+    /// the tests inject a small one; the composed binary keeps the
+    /// documented constant.
+    pub fn with_budget(mut self, budget: u64) -> Self {
+        self.budget = budget;
+        self
+    }
+
+    /// The effective budget (test pin).
+    pub fn source_budget(&self) -> u64 {
+        self.budget
     }
 
     /// The open workbook's path (tests and diagnostics).
@@ -83,7 +110,7 @@ impl datacraft_core::port::DriverPort for ExcelPort {
     }
 
     fn open(&mut self, path: &Path, _password: Option<&str>) -> Result<OpenedDatabase, PortError> {
-        let sheets = read_workbook(path)?;
+        let sheets = read_workbook(path, self.budget)?;
         self.path = Some(path.to_path_buf());
         self.sheets = sheets;
         let name = path.file_stem().map_or_else(
@@ -184,8 +211,11 @@ impl datacraft_core::port::SchemaPort for ExcelPort {
 }
 
 /// Reads every non-empty sheet of one workbook (the port's open and the
-/// import reader share this path).
-pub(crate) fn read_workbook(path: &Path) -> Result<Vec<Sheet>, PortError> {
+/// import reader share this path). The size preflight runs first
+/// (step 157.2, item L94): calamine materializes the whole workbook,
+/// so an oversized file answers the budget reason instead of aborting.
+pub(crate) fn read_workbook(path: &Path, budget: u64) -> Result<Vec<Sheet>, PortError> {
+    check_source_budget(&path.display().to_string(), source_size(path)?, budget)?;
     let mut workbook = open_workbook_auto(path).map_err(|error| open_error(path, &error))?;
     if matches!(&workbook, Sheets::Ods(_)) {
         return Err(PortError::Unsupported {
@@ -209,6 +239,15 @@ pub(crate) fn read_workbook(path: &Path) -> Result<Vec<Sheet>, PortError> {
         }
     }
     Ok(sheets)
+}
+
+/// The workbook's byte size (the budget preflight reads only metadata).
+fn source_size(path: &Path) -> Result<u64, PortError> {
+    std::fs::metadata(path)
+        .map(|metadata| metadata.len())
+        .map_err(|e| PortError::OpenFailed {
+            detail: format!("{}: {e}", path.display()),
+        })
 }
 
 mod error;

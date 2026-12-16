@@ -25,7 +25,10 @@ fn a_source_above_the_budget_refuses_with_the_locatable_reason() {
     let error = check_source_budget("C:/data/huge.csv", 4096, 1024)
         .expect_err("the oversized source refuses");
     let text = error.to_string();
-    assert!(text.contains("C:/data/huge.csv"), "the reason names the file: {text}");
+    assert!(
+        text.contains("C:/data/huge.csv"),
+        "the reason names the file: {text}"
+    );
     assert!(text.contains("4096"), "the reason names the size: {text}");
     assert!(text.contains("1024"), "the reason names the limit: {text}");
     assert!(
@@ -36,7 +39,10 @@ fn a_source_above_the_budget_refuses_with_the_locatable_reason() {
 
 #[test]
 fn the_default_budget_builds_the_same_reason() {
-    let error = budget_error("huge.csv", SOURCE_BUDGET_BYTES + 1);
+    let error = budget_error("huge.csv", SOURCE_BUDGET_BYTES + 1, SOURCE_BUDGET_BYTES);
     let text = error.to_string();
-    assert!(text.contains("huge.csv") && text.contains("budget"), "{text}");
+    assert!(
+        text.contains("huge.csv") && text.contains("budget"),
+        "{text}"
+    );
 }

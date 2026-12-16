@@ -3,8 +3,10 @@
 //! one shared core decode (step 80.2, item H59 — encoding detection and
 //! delimiter sniffing) and the one-shot atomic write.
 
+use std::io::Read;
 use std::path::Path;
 
+use datacraft_core::budget::{budget_error, check_source_budget};
 use datacraft_core::import::{decode_csv_text, infer_field_kinds, quote_mask};
 use datacraft_core::port::PortError;
 use datacraft_core::schema::TableDef;
@@ -27,8 +29,9 @@ pub(crate) fn table_file_name(name: &str) -> Result<String, PortError> {
     Ok(format!("{name}.csv"))
 }
 
-/// Catalogues the directory's `*.csv` files in sorted stem order.
-pub(crate) fn collect_tables(dir: &Path) -> Result<Vec<TableDef>, PortError> {
+/// Catalogues the directory's `*.csv` files in sorted stem order. The
+/// size preflight runs per file against `budget` (step 157.2, L94).
+pub(crate) fn collect_tables(dir: &Path, budget: u64) -> Result<Vec<TableDef>, PortError> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .map_err(|e| PortError::OpenFailed {
             detail: format!("{}: {e}", dir.display()),
@@ -46,7 +49,7 @@ pub(crate) fn collect_tables(dir: &Path) -> Result<Vec<TableDef>, PortError> {
     let mut tables = Vec::with_capacity(names.len());
     for stem in names {
         let file = dir.join(format!("{stem}.csv"));
-        let (text, delimiter) = read_table_text(&file)?;
+        let (text, delimiter) = read_table_text(&file, budget)?;
         let records = parse_records(&file, &text, delimiter)?;
         let header = records.first().ok_or_else(|| PortError::OpenFailed {
             detail: format!("{}: the CSV file has no header row", file.display()),
@@ -75,12 +78,31 @@ pub(crate) fn collect_tables(dir: &Path) -> Result<Vec<TableDef>, PortError> {
 /// every existing file), then UTF-16 BOM streams, then Windows-1252; the
 /// delimiter is sniffed and returned beside the text. Undecodable bytes
 /// fail with a locatable reason (LESSONS #4). The file is only read.
-pub(crate) fn read_table_text(file: &Path) -> Result<(String, u8), PortError> {
-    let bytes = std::fs::read(file).map_err(|e| PortError::OpenFailed {
-        detail: format!("{}: {e}", file.display()),
+/// The size preflight runs against `budget` first (step 157.2, item
+/// L94 — the whole source materializes, so an oversized file answers
+/// the budget reason instead of aborting), and the byte buffer grows
+/// through `try_reserve_exact` so even a failed reservation becomes
+/// that precise refusal.
+pub(crate) fn read_table_text(file: &Path, budget: u64) -> Result<(String, u8), PortError> {
+    let displayed = file.display().to_string();
+    let size = std::fs::metadata(file).map_err(|e| PortError::OpenFailed {
+        detail: format!("{displayed}: {e}"),
     })?;
+    check_source_budget(&displayed, size.len(), budget)?;
+    let mut handle = std::fs::File::open(file).map_err(|e| PortError::OpenFailed {
+        detail: format!("{displayed}: {e}"),
+    })?;
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(size.len() as usize)
+        .map_err(|_| budget_error(&displayed, size.len(), budget))?;
+    handle
+        .read_to_end(&mut bytes)
+        .map_err(|e| PortError::OpenFailed {
+            detail: format!("{displayed}: {e}"),
+        })?;
     let (text, dialect) = decode_csv_text(bytes).map_err(|e| PortError::OpenFailed {
-        detail: format!("{}: {e}", file.display()),
+        detail: format!("{displayed}: {e}"),
     })?;
     Ok((text, dialect.delimiter))
 }

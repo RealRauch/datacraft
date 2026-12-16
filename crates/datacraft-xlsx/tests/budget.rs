@@ -24,13 +24,18 @@ fn a_workbook_above_the_budget_refuses_the_open_with_the_budget_reason() {
     let path = fixture("xlsx");
     let size = std::fs::metadata(&path).expect("metadata").len();
     let mut port = ExcelPort::new().with_budget(16);
-    let error = port.open(&path, None).expect_err("the oversized workbook refuses");
+    let error = port
+        .open(&path, None)
+        .expect_err("the oversized workbook refuses");
     let text = error.to_string();
     assert!(
         text.contains("excelFixture.xlsx"),
         "the reason names the file: {text}"
     );
-    assert!(text.contains(&size.to_string()), "the reason names the size: {text}");
+    assert!(
+        text.contains(&size.to_string()),
+        "the reason names the size: {text}"
+    );
     assert!(text.contains("16"), "the reason names the limit: {text}");
 }
 

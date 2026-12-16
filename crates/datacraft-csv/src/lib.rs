@@ -38,17 +38,45 @@ mod table_io;
 
 use table_io::{collect_tables, parse_records, read_table_text, table_file_name, write_rows};
 
+use datacraft_core::budget::SOURCE_BUDGET_BYTES;
+
 /// One CSV directory as a database.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct CsvPort {
     dir: Option<PathBuf>,
     tables: Vec<TableDef>,
+    /// The source-size budget (step 157.2, item L94): the documented
+    /// core constant unless a composition overrides it (the tests do).
+    budget: u64,
+}
+
+impl Default for CsvPort {
+    fn default() -> Self {
+        Self {
+            dir: None,
+            tables: Vec::new(),
+            budget: SOURCE_BUDGET_BYTES,
+        }
+    }
 }
 
 impl CsvPort {
     /// Creates an unattached driver.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Overrides the source-size budget in bytes (step 157.2, L94) —
+    /// the tests inject a small one; the composed binary keeps the
+    /// documented constant.
+    pub fn with_budget(mut self, budget: u64) -> Self {
+        self.budget = budget;
+        self
+    }
+
+    /// The effective budget (test pin).
+    pub fn source_budget(&self) -> u64 {
+        self.budget
     }
 }
 
@@ -99,7 +127,7 @@ impl datacraft_core::port::DriverPort for CsvPort {
                 ),
             });
         }
-        let tables = collect_tables(path)?;
+        let tables = collect_tables(path, self.budget)?;
         let name = path.file_stem().map_or_else(
             || "database".to_owned(),
             |s| s.to_string_lossy().into_owned(),
@@ -338,7 +366,7 @@ impl CsvPort {
         let dir = self.dir.as_ref().ok_or_else(no_database)?;
         let def = self.definition_of(table)?;
         let file = dir.join(table_file_name(&def.name)?);
-        let (text, delimiter) = read_table_text(&file)?;
+        let (text, delimiter) = read_table_text(&file, self.budget)?;
         let records = parse_records(&file, &text, delimiter)?;
         Ok(records.into_iter().skip(1).collect())
     }

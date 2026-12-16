@@ -24,7 +24,10 @@ impl datacraft_core::import::ImportReader for ExcelImport {
     }
 
     fn read(&self, path: &Path) -> Result<datacraft_core::import::ImportTable, String> {
-        let sheets = crate::read_workbook(path).map_err(|error| error.to_string())?;
+        // The import path reads through the same budget preflight
+        // (step 157.2, item L94) with the documented constant.
+        let sheets = crate::read_workbook(path, datacraft_core::budget::SOURCE_BUDGET_BYTES)
+            .map_err(|error| error.to_string())?;
         let sheet = sheets.into_iter().next().ok_or_else(|| {
             format!(
                 "{}: the workbook has no sheet with data to import",

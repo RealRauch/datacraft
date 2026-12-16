@@ -29,8 +29,11 @@ impl Drop for Scratch {
 fn csv_database() -> Scratch {
     let dir = scratch_path("data");
     std::fs::create_dir_all(&dir).expect("create the directory");
-    std::fs::write(dir.join("people.csv"), "name,city\nada,london\ngrace,berlin\n")
-        .expect("write the csv file");
+    std::fs::write(
+        dir.join("people.csv"),
+        "name,city\nada,london\ngrace,berlin\n",
+    )
+    .expect("write the csv file");
     Scratch(dir)
 }
 
@@ -50,7 +53,10 @@ fn a_source_above_the_budget_refuses_the_open_with_the_budget_reason() {
         text.contains("people.csv"),
         "the reason names the file: {text}"
     );
-    assert!(text.contains(&size.to_string()), "the reason names the size: {text}");
+    assert!(
+        text.contains(&size.to_string()),
+        "the reason names the size: {text}"
+    );
     assert!(text.contains("16"), "the reason names the limit: {text}");
 }
 

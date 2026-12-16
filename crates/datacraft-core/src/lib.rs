@@ -12,6 +12,7 @@
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub mod atomic_write;
+pub mod budget;
 pub mod canvas;
 mod data;
 mod presentation;
