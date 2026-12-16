@@ -197,6 +197,64 @@ mod tests {
             .expect_err("the corrupt index read must reach the caller");
         assert!(error.contains("bad index leaf"), "{error}");
     }
+
+    /// A single-table range query narrows through the range index seam,
+    /// never through a full table scan (phase 154, M175).
+    #[test]
+    fn a_range_query_reads_through_the_range_index_seam() {
+        let table = TableDef::new(
+            "People",
+            vec![FieldDef::new(
+                "id",
+                FieldKind::Number(NumericKind::LongInteger),
+            )],
+        );
+        let mut port = MockPort::with_tables(vec![table]);
+        port.with_read_failure("the full scan must not run");
+        port.with_range_rows(
+            "People",
+            "id",
+            None,
+            Some(FieldValue::Integer(2)),
+            vec![vec![FieldValue::Integer(1)], vec![FieldValue::Integer(2)]],
+        );
+        let mut core = Core::new(Box::new(port));
+        core.dispatch(Command::OpenDatabase {
+            path: "shop.mdb".into(),
+            password: None,
+            source: None,
+        });
+        let result = core
+            .run_sql("SELECT * FROM People WHERE id <= 2")
+            .expect("the range query narrows through the index seam");
+        assert_eq!(result.rows.len(), 2);
+    }
+
+    /// A corrupt range index read propagates in the shadow SQL path too
+    /// (phase 154, M175).
+    #[test]
+    fn a_corrupt_range_index_read_propagates_in_shadow_sql() {
+        let table = TableDef::new(
+            "People",
+            vec![FieldDef::new(
+                "id",
+                FieldKind::Number(NumericKind::LongInteger),
+            )],
+        );
+        let mut port = MockPort::with_tables(vec![table]);
+        port.with_row_data("People", vec![vec![FieldValue::Integer(1)]]);
+        port.with_index_failure("bad range leaf");
+        let mut core = Core::new(Box::new(port));
+        core.dispatch(Command::OpenDatabase {
+            path: "shop.mdb".into(),
+            password: None,
+            source: None,
+        });
+        let error = core
+            .run_sql("SELECT * FROM People WHERE id <= 2")
+            .expect_err("the corrupt range read must reach the caller");
+        assert!(error.contains("bad range leaf"), "{error}");
+    }
 }
 
 #[cfg(all(test, feature = "sql-engine"))]

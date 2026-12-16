@@ -49,6 +49,19 @@ pub struct MockPort {
     /// When set, the index read seam answers `Corrupt` while plain reads
     /// keep working (phase 151, M170 propagation tests).
     index_fail: Option<String>,
+    /// Canned equality results of the index read seam (table, column, value, rows).
+    index_rows: Vec<(String, String, FieldValue, Vec<Vec<FieldValue>>)>,
+    /// Canned range results of the index read seam
+    /// (table, column, low, high, rows).
+    range_rows: Vec<(
+        String,
+        String,
+        Option<FieldValue>,
+        Option<FieldValue>,
+        Vec<Vec<FieldValue>>,
+    )>,
+    /// How many index reads went through the test seam (phase 154, M175).
+    pub index_probe_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     /// When set, `open` requires this database password (M5 tests).
     password: Option<String>,
     /// Overrides the reported capabilities (phase 30, M17: restricted-

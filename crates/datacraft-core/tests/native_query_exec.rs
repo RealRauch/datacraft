@@ -107,6 +107,67 @@ fn shop_core(native: NativeQuery) -> Core {
     core
 }
 
+fn indexed_probe_core(
+    native: NativeQuery,
+    corrupt: bool,
+) -> (Core, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    let large = TableDef::new("Large", vec![number("id")]);
+    let small = TableDef::new("Small", vec![number("id")]);
+    let mut port = MockPort::with_tables(vec![large, small]);
+    let large_rows = (0..50)
+        .map(|value| vec![FieldValue::Integer(value)])
+        .collect();
+    port.with_row_data("Large", large_rows);
+    port.with_row_data("Small", vec![vec![FieldValue::Integer(7)]]);
+    port.with_matching_rows(
+        "Large",
+        "id",
+        FieldValue::Integer(7),
+        vec![vec![FieldValue::Integer(7)]],
+    );
+    if corrupt {
+        port.with_index_failure("bad join leaf");
+    }
+    let probes = port.index_probe_calls.clone();
+    port.with_native_queries(vec![native]);
+    let mut core = Core::new(Box::new(port));
+    core.dispatch(Command::OpenDatabase {
+        path: PathBuf::from("shop.mdb"),
+        password: None,
+        source: None,
+    });
+    (core, probes)
+}
+
+#[test]
+fn a_join_probes_the_indexed_partner_of_the_smaller_side() {
+    let mut native = query(&["Large", "Small"], vec![column("Large.id")]);
+    native
+        .joins
+        .push(join("Large.id = Small.id", NativeJoinKind::Inner));
+    let (core, probes) = indexed_probe_core(native, false);
+    let result = core.run_query("Q").expect("the probed join runs");
+    assert_eq!(result.rows, vec![vec![FieldValue::Integer(7)]]);
+    assert_eq!(
+        probes.load(std::sync::atomic::Ordering::Relaxed),
+        1,
+        "the large partner must be probed through the index, not scanned"
+    );
+}
+
+#[test]
+fn a_corrupt_join_probe_propagates_instead_of_scanning() {
+    let mut native = query(&["Large", "Small"], vec![column("Large.id")]);
+    native
+        .joins
+        .push(join("Large.id = Small.id", NativeJoinKind::Inner));
+    let (core, _) = indexed_probe_core(native, true);
+    let reason = core
+        .run_query("Q")
+        .expect_err("the corrupt index probe must not become a scan");
+    assert!(reason.contains("bad join leaf"), "{reason}");
+}
+
 #[test]
 fn joined_select_applies_where_and_order() {
     let mut native = query(

@@ -61,6 +61,12 @@ pub struct Jet4Port {
     lock_file: Option<PathBuf>,
     /// File facts and the bounded health verdict (phase 95, step 95.1).
     facts: SourceFacts,
+    /// Test-only shared page-read counter, adopted by the reader on open.
+    #[cfg(test)]
+    reads_probe: std::rc::Rc<std::cell::Cell<usize>>,
+    /// Test-only native-query override for end-to-end query tests.
+    #[cfg(test)]
+    native_queries_override: Option<Vec<datacraft_core::port::NativeQuery>>,
 }
 
 impl Jet4Port {
@@ -72,6 +78,23 @@ impl Jet4Port {
     /// The physical format of the open database, if any.
     fn opened_format(&self) -> Option<FormatVersion> {
         self.reader.as_ref().map(|reader| reader.header().format)
+    }
+
+    /// Test-only: overrides the catalog's native-query inventory (phase
+    /// 154, M175).
+    #[cfg(test)]
+    pub(crate) fn with_test_native_queries(
+        &mut self,
+        queries: Vec<datacraft_core::port::NativeQuery>,
+    ) {
+        self.native_queries_override = Some(queries);
+    }
+
+    /// Test-only: the page-read counter the next open adopts (phase 154,
+    /// M175).
+    #[cfg(test)]
+    pub(crate) fn page_reads_probe(&self) -> std::rc::Rc<std::cell::Cell<usize>> {
+        std::rc::Rc::clone(&self.reads_probe)
     }
 
     /// The precise refusal for a locked session (step 53.1, item M59):
@@ -108,6 +131,8 @@ impl datacraft_core::port::DriverPort for Jet4Port {
     fn open(&mut self, path: &Path, password: Option<&str>) -> Result<OpenedDatabase, PortError> {
         let reader = Jet4TableReader::open_with_password(path, password)
             .map_err(|error| map_open_with_path(error, path))?;
+        #[cfg(test)]
+        let reader = reader.with_shared_page_reads(std::rc::Rc::clone(&self.reads_probe));
         let format = match reader.header().format {
             FormatVersion::Jet3 => DatabaseFormat::Jet3,
             FormatVersion::Jet4 => DatabaseFormat::Jet4,
@@ -181,6 +206,10 @@ impl datacraft_core::port::CatalogPort for Jet4Port {
     }
 
     fn native_queries(&self) -> Result<Vec<datacraft_core::port::NativeQuery>, PortError> {
+        #[cfg(test)]
+        if let Some(queries) = &self.native_queries_override {
+            return Ok(queries.clone());
+        }
         let Some(reader) = self.reader.as_ref() else {
             return Ok(Vec::new());
         };

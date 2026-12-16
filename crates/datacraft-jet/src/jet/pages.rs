@@ -91,7 +91,7 @@ pub(crate) struct PageStore {
     cache: RefCell<Vec<CacheSlot>>,
     /// Pages read from the file or buffer (the open page 0 counts as one);
     /// the lazy-open contract asserts this stays small (step 152.2).
-    reads: Cell<usize>,
+    reads: Rc<Cell<usize>>,
 }
 
 impl PageStore {
@@ -126,7 +126,7 @@ impl PageStore {
                 encryption,
                 source: RefCell::new(Source::File(file)),
                 cache: RefCell::new(cache),
-                reads: Cell::new(1),
+                reads: Rc::new(Cell::new(1)),
             },
             header_info,
         ))
@@ -144,7 +144,7 @@ impl PageStore {
             encryption,
             source: RefCell::new(Source::Decrypted(bytes)),
             cache: RefCell::new(vec![None; CACHE_PAGES]),
-            reads: Cell::new(0),
+            reads: Rc::new(Cell::new(0)),
         }
     }
 
@@ -152,6 +152,14 @@ impl PageStore {
     #[cfg(test)]
     pub(crate) fn reads(&self) -> usize {
         self.reads.get()
+    }
+
+    /// Shares this store's read counter with a test observer (phase 154,
+    /// M175).
+    #[cfg(test)]
+    pub(crate) fn adopt_reads(&mut self, handle: Rc<Cell<usize>>) {
+        handle.set(self.reads.get());
+        self.reads = handle;
     }
 
     pub(crate) fn header(&self) -> &FileHeader {

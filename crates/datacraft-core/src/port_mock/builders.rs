@@ -167,6 +167,35 @@ impl MockPort {
         self
     }
 
+    /// Builder: seeds one equality result of the index read seam (phase
+    /// 154, M175).
+    pub fn with_matching_rows(
+        &mut self,
+        table: impl Into<String>,
+        column: impl Into<String>,
+        value: FieldValue,
+        rows: Vec<Vec<FieldValue>>,
+    ) -> &mut Self {
+        self.index_rows
+            .push((table.into(), column.into(), value, rows));
+        self
+    }
+
+    /// Builder: seeds one range result of the index read seam (phase 154,
+    /// M175).
+    pub fn with_range_rows(
+        &mut self,
+        table: impl Into<String>,
+        column: impl Into<String>,
+        low: Option<FieldValue>,
+        high: Option<FieldValue>,
+        rows: Vec<Vec<FieldValue>>,
+    ) -> &mut Self {
+        self.range_rows
+            .push((table.into(), column.into(), low, high, rows));
+        self
+    }
+
     /// Builder: requires `password` on `open` (database-password flow, M5).
     pub fn with_password(&mut self, password: impl Into<String>) -> &mut Self {
         self.password = Some(password.into());

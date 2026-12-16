@@ -167,6 +167,17 @@ impl Jet4TableReader {
         self.pages.reads()
     }
 
+    /// Shares this reader's page-read counter with a test observer (phase
+    /// 154, M175).
+    #[cfg(test)]
+    pub(crate) fn with_shared_page_reads(
+        mut self,
+        handle: std::rc::Rc<std::cell::Cell<usize>>,
+    ) -> Self {
+        self.pages.adopt_reads(handle);
+        self
+    }
+
     /// The TDEF rooted at `tdef_page`, read through the page store.
     pub(crate) fn table_def(&self, tdef_page: u32) -> Result<JetTableDef, StorageError> {
         JetTableDef::decode_pages(self, tdef_page)

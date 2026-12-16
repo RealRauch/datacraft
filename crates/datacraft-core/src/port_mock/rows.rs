@@ -50,8 +50,16 @@ impl crate::port::RowReadPort for MockPort {
         if let Some(detail) = &self.index_fail {
             return Err(index_failure(detail));
         }
-        let _ = (table, column, value);
-        Ok(None)
+        self.index_probe_calls
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let found = self.index_rows.iter().find(
+            |(candidate_table, candidate_column, candidate_value, _)| {
+                candidate_table.eq_ignore_ascii_case(table)
+                    && candidate_column.eq_ignore_ascii_case(column)
+                    && candidate_value == value
+            },
+        );
+        Ok(found.map(|(_, _, _, rows)| rows.clone()))
     }
 
     fn read_range_rows(
@@ -64,8 +72,17 @@ impl crate::port::RowReadPort for MockPort {
         if let Some(detail) = &self.index_fail {
             return Err(index_failure(detail));
         }
-        let _ = (table, column, low, high);
-        Ok(None)
+        self.index_probe_calls
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let found = self.range_rows.iter().find(
+            |(candidate_table, candidate_column, candidate_low, candidate_high, _)| {
+                candidate_table.eq_ignore_ascii_case(table)
+                    && candidate_column.eq_ignore_ascii_case(column)
+                    && candidate_low.as_ref() == low
+                    && candidate_high.as_ref() == high
+            },
+        );
+        Ok(found.map(|(_, _, _, _, rows)| rows.clone()))
     }
 }
 

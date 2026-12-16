@@ -321,4 +321,6 @@ fn kind_label(kind: NativeQueryKind) -> &'static str {
 }
 
 #[cfg(test)]
+mod probe_tests;
+#[cfg(test)]
 mod tests;
