@@ -58,6 +58,14 @@ impl KeySets {
     }
 
     fn key_tuple(&self, values: &[FieldValue]) -> Option<Vec<ValueKey>> {
+        // A table without a primary key fabricates no tuple (step 157.1,
+        // item M187): an empty tuple would be stored by the first insert
+        // and matched by every later check — the empty-key violation on
+        // a keyless table. The single-row check_row_against_key early
+        // return carries the same guard.
+        if self.key.is_empty() {
+            return None;
+        }
         let mut tuple = Vec::with_capacity(self.key.len());
         for column in &self.key {
             tuple.push(values.get(*column).and_then(encode_value)?);
