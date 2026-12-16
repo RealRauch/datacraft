@@ -67,6 +67,8 @@ pub use windows::{
 #[cfg(test)]
 mod app_tests;
 #[cfg(test)]
+mod close_guard_tests;
+#[cfg(test)]
 mod dialog_flow_tests;
 #[cfg(test)]
 mod keys_tests;
