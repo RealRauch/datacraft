@@ -133,14 +133,6 @@
 - **Acceptance:** the Security tab holds no open alert without a recorded rationale, and the next `spreadsheet-ods` version that drops the vulnerable `zip` is adopted in a released step.
 - **Found:** Dependabot alert batch 2026-11-30 (reviewed and dismissed 2026-12-01).
 
-### [ ] L85 — native_exec join helper still carries #[allow(clippy::too_many_arguments)] after the phase-138 UI cleanup — 🟢
-- **Location:** `crates/datacraft-query/src/native_exec/join.rs:107` (the suppressed join helper).
-- **Problem:** The phase-138 decomposition removed every `too_many_arguments` suppression from the UI, but the query crate still suppresses one: the join helper takes the left/right sources, key columns, selected columns and limits as loose parameters. It is the last library-side god-call signature named at the phase-138 checkpoint.
-- **Approach:** Group the operands and join keys into a small `JoinInputs`/`JoinSpec` struct (or split the hash-build and probe phases), then delete the allow; the join contract tests stay the guard.
-- **Acceptance:** No `#[allow(clippy::too_many_arguments)]` remains in crate library code (test helpers and examples excepted); `native_exec` join contracts and the benchmarks stay unchanged.
-- **Found:** Phase 146.2 checkpoint review, 2026-12-06.
-- **Packaged:** phase 154 (2026-12-07, step 154.2).
-
 ### [ ] L90 — Live usability pass on three surfaces once the desk traceability matrix exists — 🟢
 - **Location:** `docs/UI-GUIDELINES.md` (traceability matrix), `docs/UI-DESIGN-REVIEW.md`.
 - **Problem:** The rulebook's first pass is a desk pass over code, tests and snapshots. Interaction behaviour that only exists at runtime — focus order under a real Tab, hit areas at 150 % scaling, scroll and cursor restoration after a close, perceived latency of a write — can be marked `unverified` but never judged `met` from source alone.

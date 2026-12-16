@@ -101,6 +101,17 @@
 - **Packaged:** phase 154 (2026-12-07).
 - **Done:** in 2aab6cb (step 154.1)
 
+---
+
+### [x] L85 — native_exec join helper still carries #[allow(clippy::too_many_arguments)] after the phase-138 UI cleanup — 🟢
+- **Location:** `crates/datacraft-query/src/native_exec/join.rs:107` (the suppressed join helper).
+- **Problem:** The phase-138 decomposition removed every `too_many_arguments` suppression from the UI, but the query crate still suppresses one: the join helper takes the left/right sources, key columns, selected columns and limits as loose parameters. It is the last library-side god-call signature named at the phase-138 checkpoint.
+- **Approach:** Group the operands and join keys into a small `JoinInputs`/`JoinSpec` struct (or split the hash-build and probe phases), then delete the allow; the join contract tests stay the guard.
+- **Acceptance:** No `#[allow(clippy::too_many_arguments)]` remains in crate library code (test helpers and examples excepted); `native_exec` join contracts and the benchmarks stay unchanged.
+- **Found:** Phase 146.2 checkpoint review, 2026-12-06.
+- **Packaged:** phase 154 (2026-12-07, step 154.2).
+- **Done:** in 657130c (step 154.2)
+
 ## ✅ Done Index
 
 > One-liner per completed item (details above).
@@ -114,3 +125,4 @@
 - M172 — Index-backed uniqueness/orphan validation and buffered batch writes in Jet4Port and Jet4Writer — done (phase 153.2/153.3, commit 42e8305; batch key sets, index probes, TDEF/map caches, `jet_batch_unique` plus the existing uniqueness/orphan/cascade suites; insert throughput recorded in `docs/BENCHMARKS.md` §153.3)
 - F33 — Inline fix: writer.rs crossed the 500-line gate after phase 153 — done (commit cf6d641 (phase-153 CI follow-up))
 - M175 — Index-probe equality joins in native_exec and range pushdown in run_sql_shadow — done (in 2aab6cb (step 154.1))
+- L85 — native_exec join helper still carries #[allow(clippy::too_many_arguments)] after the phase-138 UI cleanup — done (in 657130c (step 154.2))
