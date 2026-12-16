@@ -557,6 +557,55 @@ phase to what it delivered:
 | 111 - PostgreSQL Read-Only | **deferred indefinitely** (2026-12-06, M167): the first server driver is not scheduled; the phase-65 `SourceSpec` seam stays; credentials never persisted when it resumes (ADR-7) |
 | 112 — Salvage | path-based page scan and verified rescue file for damaged Jet4/ACE databases, source untouched |
 | 113 — Multilevel Index Split | the interior split generalizes to any depth; deep-shape contracts and the 100k compact acceptance |
+| 114 — Documentation Truth Pass | FORMAT-JET index-writer/leaf-policy record, BENCHMARKS consolidation, ARCHITECTURE/ROADMAP mapping, README/COMPATIBILITY anchors, gates and publishing docs (M141/M142) |
+| 115 — User Handbook Foundation | the English handbook skeleton and concept; the German concept edition as DOCX/PDF with the checksummed package (M143) |
+| 116 — Coverage Gate Re-Green | SQLite/Jet/port/form/view/remainder coverage back over 95 % on the binding ubuntu gate (H63) |
+| 117 — Index Book Correction | `remove_child_up` patches separators above the first level; the deep-tree delete pin, oracle cross-check and 100k compact re-measure (H64) |
+| 118 — Release 0.2.3 Preparation | the publish preflight (`cargo package --list` over the eleven released crates), release docs and the hand-off note |
+| 119 — Release Automation | `scripts/publish-release.ps1`: guarded, resumable ordered publish with rate-limit retry, tag/draft trigger and the `-Plan` mode |
+| 120 — CI Concurrency | one live `ci.yml` run per ref; superseded runs cancel in progress |
+| 121 — Push Discipline | the pre-push hook refuses a push while the branch's CI run is in flight (`DATACRAFT_PUSH_FORCE` bypass, tags never blocked) |
+| 122 — Release Gate Fixes | the release-run list reads element-wise (M149); the sidecar prunes filters of removed forms (M144) |
+| 123 — Packaging Artifacts | the Linux AppImage with desktop entry and smoke (M145) and the Windows per-user Inno installer (M146) |
+| 124 — Handbook Basics & Leftovers | install/concepts/glossary pages (M143), `RunSql` without sql-engine answers `Unsupported` (L70), the unsigned-artifacts note (M148) |
+| 125 — User Handbook Completion | the how-tos, limit pages, tutorials, explanations and the generated reference pages behind the CI drift check; package rebuild (M143) |
+| 126 — Gate Headroom | the local coverage runner with the response-file lcov export (L71); the three 499-line files split (L30) |
+| 127 — UI Parity Leftovers | the audit scope decision and banner; F11/Ctrl+N/Ctrl+O chords; header double-click rename, Click-to-Add column, First/Last record buttons (L69) |
+| 128 — Relationship Canvas | the schema diagram: fields, key markers, crow's-foot cardinality, zoom/pan, persisted layout and editing through the existing commands (L65) |
+| 129 — Surface Fixes | the header sort cycle as one `SetTableSort` per click (M150); the Browse filter lists Excel workbooks (L72) |
+| 130 — Table Design Parity | the field-kind picker and the editable property sheet/index state over one `SetFieldProperties` per edit (M151) |
+| 131 — Handbook Screenshots | the feature-gated capture seam, eleven sample scenes embedded in handbook and README, the update workflow with tolerance calibration |
+| 132 — Change-class CI Scoping | the change-class selector, the Markdown link/anchor/image checker and the `ci.yml` job gating with the docs-check job |
+| 133 — Handbook Typography | the handbook build pipeline split with cover/TOC/chapters, callout boxes, figures and the strict build gate |
+| 134 — AccessKit Labels & 0.2.4 Prep | named designer/QBE inputs for AccessKit, the build-asserted handbook footer, the 0.2.4 release preparation |
+| 135 — UI Clarity | the command-to-surface matrix over the Home tab groups (Sort & Filter, Find, Records, Clipboard), the External Data Export group and the ribbon naming pass (M155) |
+| 136 — Repo Hygiene | NUL-byte escapes, restored checkpoint chronology, the LESSONS session-entry scope and the file-size gate decision record |
+| 137 — Core & StoragePort Consolidation | the StoragePort sub-trait split with the Command/Event grouping decision (M160); the core root modules grouped (L78) |
+| 138 — UI Architecture & Coverage | non-rendering logic moved to core, `App` decomposed into five sub-states (M159), the UI root re-grouped, semantic snapshots widened |
+| 139 — Index-Accelerated Queries | the index-lookup seam on the port with equality/range readers, native-exec and datasheet wiring, sort-based bulk index build in compact |
+| 140 — 1M Compact | usage-map windowing for large tables, the 1M-row compact acceptance and the record-image compact mode behind the ADR addendum |
+| 141 — Home Clipboard Group | the app-owned display-body TSV build shared by datasheet and ribbon; Copy/Paste with availability gating (M155) |
+| 142 — Signing Decision & macOS Bundle | the final signing/cost record; the macOS `.app`/`.dmg` bundle; packaging docs, checksums and release verification (M147/M148) |
+| 143 — App State Without Deref | the five direct sub-state fields replace the `Deref` transition shims; split borrows proven (M163) |
+| 144 — Index Descent & Probe Joins | the engine's short interior entry form decoded and descended; equality joins probe through the index instead of materializing both sides (M164/M175) |
+| 145 — Usage-Map Window | start-page shifting past one map page, the >29k-page acceptance, the late usage-page fix and the 2.6M-row engine acceptance (M165/H66) |
+| 146 — Method Checkpoint | the overdue PLAYBOOK §8 checkpoint for phases 134–138 recorded; the L30 band reviewed and follow-ups filed (L82) |
+| 147 — Core Module Consolidation | the remaining flat core roots grouped with preserved re-exports; non-rendering UI helpers moved into covered core (L83) |
+| 148 — Bounded Build Artifacts | line-tables-only test profile, stripped dependency PDBs, the daily cleanup task and its measurement record (M166/L84) |
+| 149 — Jet Index Correctness | duplicate keys across leaf boundaries, composite leading-column prefix matching, NULL-leading pages and multi-index row updates (H67–H70) |
+| 150 — Relational Brief Gaps | the table-level primary-key model (H71), query record sources for forms/reports (M177), the QBE-to-SQL view (M179), the print seam and `PrintReport` (M178), the expenses template (L88) |
+| 151 — Jet Lookup Robustness | open range bounds answer `Ok`, ASCII-safe WHERE detection, corruption propagation instead of scan fallbacks, binary-search descent (M168–M170/L86) |
+| 152 — Jet Read Performance | the ephemeral cache ADR (M176), the bounded on-demand PageStore (M173) and usage-map-guided row windowing (M174) |
+| 153 — Jet Write Performance & Crash Safety | the dirty-page commit journal with restore-at-open (M171) and once-built key sets lifting batch throughput (M172) |
+| 154 — Join Performance | probe-driven equality joins and range pushdown in the shadow SQL path; the join operands grouped into one spec struct (M175/L85) |
+| 155 — Usability Rulebook | `docs/UI-GUIDELINES.md` with its 36 rules and traceability matrix, the two-axis review protocol, the desk pass and its filed gap items (M180) |
+| 156 — UI Safety & Keyboard Follow-Through | the close guard over staged edits (M181), Shift+F10/Menu-key context menus (M182), the query-result empty state (L91) |
+| 157 — Input Bounds & Correctness Close-Out | the keyless batch guard (M187), the CSV/XLSX source budget (L94), this §13 backfill with the phase-gate row rule (L93) |
+
+The mapping is part of every phase gate: the documentation step appends
+the phase's row here, so the table never falls behind the delivered
+phases again (L93, 2026-12-17 — the same operational fix the phase-155
+checkpoint recorded for the §8 checkpoint).
 
 ## 14. Compatibility scope & VBA — decision record
 
