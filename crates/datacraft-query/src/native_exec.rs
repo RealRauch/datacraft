@@ -194,8 +194,9 @@ fn run_with_limit(
 }
 
 /// Executes one decoded native query over a lazy row source (phase 154,
-/// item M175): the smaller side drives equality joins and the partner is
-/// probed through a physical index instead of being materialized whole.
+/// item M175): the smaller side drives equality joins, a larger partner is
+/// probed through a physical index instead of being materialized whole, and
+/// a partner no larger than the driving rows is scanned once.
 pub fn run_with_source(
     query: &NativeQuery,
     tables: &[&TableDef],
@@ -241,15 +242,18 @@ fn run_source_with_limit(
         .collect::<Result<_, _>>()?;
 
     let component = join::leading_component(&pending, from_tables.len());
+    let mut estimates = Vec::with_capacity(from_tables.len());
+    for table in &from_tables {
+        estimates.push(source.row_estimate(table));
+    }
     let mut start = 0;
     let mut best = usize::MAX;
     for position in 0..from_tables.len() {
         if !component[position] {
             continue;
         }
-        let estimate = source.row_estimate(from_tables[position]);
-        if estimate < best {
-            best = estimate;
+        if estimates[position] < best {
+            best = estimates[position];
             start = position;
         }
     }
@@ -306,7 +310,9 @@ fn run_source_with_limit(
                         kind: plan.kind,
                         new_is_a,
                     };
-                    if join::keeps_new(plan.kind, new_is_a) {
+                    if join::keeps_new(plan.kind, new_is_a)
+                        || (!rows.is_empty() && estimates[new_pos] <= rows.len())
+                    {
                         let new_rows = source.rows(from_tables[new_pos])?;
                         rows =
                             join::bind_new(rows, from_tables[new_pos], &new_rows, binding, limit)?;
