@@ -5,7 +5,7 @@
 //! `Response::context_menu` behavior) and the keyboard's Shift+F10 /
 //! Menu key at the focused surface's anchor. The keyboard request is
 //! one frame wide — the shortcut handler resolves the focused surface
-//! ([`ContextSurface`]) into the shell state, the surface whose menu
+//! (`ContextSurface`) into the shell state, the surface whose menu
 //! matches opens its popup there, and the next key pass clears it.
 //! While a keyboard-opened menu stays open the popup keeps its fixed
 //! anchor (a marker beside the popup id), so it never snaps to a stale
