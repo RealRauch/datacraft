@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use datacraft_core::port::*;
-use datacraft_core::schema::{FieldDef, FieldKind, FieldValue, NumericKind, TableDef};
+use datacraft_core::schema::{FieldDef, FieldKind, FieldValue, IndexMode, NumericKind, TableDef};
 use datacraft_jet::port_adapter::Jet4Port;
 
 fn scratch_path(stem: &str) -> PathBuf {
@@ -143,4 +143,49 @@ fn a_batch_that_reuses_a_still_held_key_is_refused() {
         .expect_err("both operations target key 3");
     assert!(error.to_string().contains("unique index"), "{error}");
     assert_eq!(count(&port), before);
+}
+
+/// A table without a primary key takes a multi-insert batch (step 157.1,
+/// item M187): the key-set guard must not fabricate an empty primary-key
+/// tuple from the first insert — with a unique column present the batch
+/// check skips its short-circuit, and the second insert used to answer
+/// the empty-tuple uniqueness violation although the table has no key.
+#[test]
+fn a_keyless_table_takes_a_multi_insert_batch() {
+    let mut keyless = TableDef::new(
+        "Notes",
+        vec![
+            FieldDef::new("id", FieldKind::Number(NumericKind::LongInteger)),
+            FieldDef::new("code", FieldKind::Text { max_len: 20 }),
+        ],
+    );
+    keyless.fields[1].properties.indexed = IndexMode::NoDuplicates;
+    let path = scratch_path("keyless");
+    let scratch = Scratch(path.clone());
+    let mut port = Jet4Port::new();
+    port.create_database(&path, DatabaseFormat::Jet4)
+        .expect("create");
+    port.open(&path, None).expect("open");
+    port.create_table(&keyless).expect("create table");
+    port.write_row_ops(
+        "Notes",
+        &[
+            RowWriteOp::Insert(vec![
+                FieldValue::Integer(1),
+                FieldValue::Text("first".into()),
+            ]),
+            RowWriteOp::Insert(vec![
+                FieldValue::Integer(2),
+                FieldValue::Text("second".into()),
+            ]),
+        ],
+    )
+    .expect("a table without a primary key accepts every insert");
+    let rows = port
+        .read_rows("Notes", RowRange { start: 0, len: 10 })
+        .expect("read");
+    assert_eq!(rows.len(), 2, "both rows persist");
+    assert_eq!(rows[0][1], FieldValue::Text("first".into()));
+    assert_eq!(rows[1][1], FieldValue::Text("second".into()));
+    drop(scratch);
 }
