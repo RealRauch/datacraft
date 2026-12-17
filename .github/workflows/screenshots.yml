@@ -92,7 +92,7 @@ jobs:
           fi
 
       - name: Upload refreshed images
-        if: steps.scope.outputs.run == 'true' && inputs.update == 'true'
+        if: steps.scope.outputs.run == 'true' && inputs.update == true
         uses: actions/upload-artifact@v4
         with:
           name: handbook-screenshots
