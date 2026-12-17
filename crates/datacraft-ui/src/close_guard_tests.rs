@@ -63,6 +63,11 @@ fn the_close_scopes_name_exactly_the_tabs_they_would_drop() {
         app.scope_tabs(CloseScope::AllTabs),
         vec![alpha, bravo, charlie]
     );
+    assert_eq!(
+        app.scope_tabs(CloseScope::Database),
+        vec![alpha, bravo, charlie],
+        "closing the database drops every open tab's buffer"
+    );
 }
 
 #[test]

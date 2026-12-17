@@ -276,8 +276,9 @@ pub(super) fn save_page(app: &mut App, ui: &mut egui::Ui, intents: &mut Vec<Comm
 /// user's route back to the no-database state so another file can open.
 /// Capability-independent — closing needs nothing from the driver; the
 /// button gates only on a database actually being open (the dispatcher
-/// answers a precise failed-noop otherwise). Direct dispatch, since the
-/// backstage page resets to Home as part of the same action.
+/// answers a precise failed-noop otherwise). Routed through the staged-edit
+/// close guard (step 163.1, item M188): a cancelled confirmation keeps the
+/// Save page and its batch; the approved close resets the page to Home.
 fn close_database_ui(app: &mut App, ui: &mut egui::Ui) {
     ui.label(t("Close the open database to open another one."));
     let enabled = app.snapshot().database.is_some();
@@ -287,8 +288,7 @@ fn close_database_ui(app: &mut App, ui: &mut egui::Ui) {
         })
         .inner;
     if tooltips::backstage_response(close, "backstage.save.close_database").clicked() {
-        app.dispatch(Command::CloseDatabase);
-        app.shell.backstage_page = super::BackstagePage::Home;
+        app.request_close(crate::app::close_guard::CloseScope::Database);
     }
     status_line(app, ui);
 }

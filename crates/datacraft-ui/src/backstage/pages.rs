@@ -79,7 +79,7 @@ fn home_page(app: &mut App, ui: &mut egui::Ui, intents: &mut Vec<Command>) {
         t("Close Database"),
         has_database,
         |app| {
-            app.dispatch(Command::CloseDatabase);
+            app.request_close(crate::app::close_guard::CloseScope::Database);
         },
     );
     backstage_button(

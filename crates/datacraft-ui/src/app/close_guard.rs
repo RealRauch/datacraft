@@ -34,6 +34,8 @@ pub(crate) enum CloseScope {
     Right(TabId),
     /// Every open tab.
     AllTabs,
+    /// The whole open database (the backstage Close Database call sites).
+    Database,
 }
 
 impl CloseScope {
@@ -59,7 +61,7 @@ impl CloseScope {
                 .skip(1)
                 .map(|tab| tab.id)
                 .collect(),
-            CloseScope::AllTabs => tabs.iter().map(|tab| tab.id).collect(),
+            CloseScope::AllTabs | CloseScope::Database => tabs.iter().map(|tab| tab.id).collect(),
         }
     }
 
@@ -71,6 +73,7 @@ impl CloseScope {
             CloseScope::Left(tab_id) => vec![Command::CloseTabsToLeft { tab_id }],
             CloseScope::Right(tab_id) => vec![Command::CloseTabsToRight { tab_id }],
             CloseScope::AllTabs => vec![Command::CloseAllTabs],
+            CloseScope::Database => vec![Command::CloseDatabase],
         }
     }
 }
@@ -93,9 +96,7 @@ impl App {
             .filter(|id| self.has_staged_edits(*id))
             .collect();
         if staged.is_empty() {
-            for command in scope.commands() {
-                self.dispatch(command);
-            }
+            self.dispatch_close(scope);
             return;
         }
         let message = plural(
@@ -167,8 +168,18 @@ impl App {
             );
             return;
         }
+        self.dispatch_close(scope);
+    }
+
+    /// Dispatches the approved close; only a confirmed database close
+    /// resets the backstage page, so a cancelled Save-page dialog keeps
+    /// the page in place (item M188).
+    fn dispatch_close(&mut self, scope: CloseScope) {
         for command in scope.commands() {
             self.dispatch(command);
+        }
+        if scope == CloseScope::Database {
+            self.shell.backstage_page = crate::backstage::BackstagePage::Home;
         }
     }
 
