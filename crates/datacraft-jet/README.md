@@ -33,7 +33,7 @@ Two surfaces are public and semver-covered:
 
 - **MSRV:** Rust 1.98 (the workspace `rust-version`)
 - **License:** MIT OR Apache-2.0
-- **Versioning:** lockstep with the DataCraft family (currently 0.2.4);
+- **Versioning:** lockstep with the DataCraft family (currently 0.2.5);
   publish order and semver policy in
   [docs/PUBLISHING.md](https://github.com/RealRauch/datacraft/blob/main/docs/PUBLISHING.md)
 - **Docs:** [docs.rs/datacraft-jet](https://docs.rs/datacraft-jet)

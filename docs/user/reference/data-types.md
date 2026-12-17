@@ -3,7 +3,7 @@
 This page lists the field kinds a table can declare, what a cell holds,
 and how the datasheet shows it. It is a reference page; the verified
 per-format support lives in the
-[compatibility matrix](../../../README.md#compatibility-matrix-verified-2026-12-05).
+[compatibility matrix](../../../README.md#compatibility-matrix-verified-2026-12-18).
 
 Status: checked against the build of 2026-12-04.
 

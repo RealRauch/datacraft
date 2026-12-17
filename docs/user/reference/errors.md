@@ -3,7 +3,7 @@
 This page explains the refusals a user is most likely to meet: the text
 DataCraft answers, the cause behind it, and the way out. It is a lookup
 page, not a compatibility list — the verified boundary lives in the
-[compatibility matrix](../../../README.md#compatibility-matrix-verified-2026-12-05).
+[compatibility matrix](../../../README.md#compatibility-matrix-verified-2026-12-18).
 
 Status: checked against the build of 2026-12-04.
 

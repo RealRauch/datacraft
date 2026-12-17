@@ -5,7 +5,7 @@
 > evidence column; this file is the full claim set with every suite,
 > oracle lane and CI run named.
 
-## Verified matrix (2026-12-05)
+## Verified matrix (2026-12-18)
 
 Every compatibility claim below names its evidence; unsupported paths are
 stated in the same row. Re-verified at the 0.2.3 release gate: CI runs
@@ -14,7 +14,7 @@ are green on all thirteen jobs, including the binding ubuntu-latest coverage
 gate at ≥ 95 % lines; phases 114-117 therefore close on CI, not on the
 uncomparable local Windows number. The 0.2.4 release gate re-ran the full
 matrix on CI run 47556646181 (`b4b410f`, the version bump): every job is
-green, coverage included. The real-engine checks stand from the
+green, coverage included. The 0.2.5 release gate re-ran the full matrix on CI for the release-preparation commit (2026-12-18). The real-engine checks stand from the
 2026-11-07 Access walkthrough, the DAO create-path oracle (phase 49.2, item
 M63) and the phase-117 deep-delete acceptance (2026-12-02). **Read** means
 decode through the `StoragePort`; **write** means the path is exercised

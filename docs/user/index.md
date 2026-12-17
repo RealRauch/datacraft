@@ -110,7 +110,7 @@ place:
 
 | Question | Document |
 | --- | --- |
-| Which formats, paths and limits are verified? | [README compatibility matrix](../../README.md#compatibility-matrix-verified-2026-12-05) |
+| Which formats, paths and limits are verified? | [README compatibility matrix](../../README.md#compatibility-matrix-verified-2026-12-18) |
 | What is the evidence behind a row? | [docs/COMPATIBILITY.md](../COMPATIBILITY.md) |
 | What exists in detail, with its limits? | [docs/FEATURES.md](../FEATURES.md) |
 | What is planned, and in which order? | [docs/ROADMAP.md](../ROADMAP.md) |

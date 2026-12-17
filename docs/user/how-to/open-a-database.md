@@ -11,7 +11,7 @@ the catalog and a bounded window of rows; it does not repair, lock or
 change the file.
 
 Which source families can be read, written or only looked at is the
-[compatibility matrix](../../../README.md#compatibility-matrix-verified-2026-12-05)'s
+[compatibility matrix](../../../README.md#compatibility-matrix-verified-2026-12-18)'s
 job. This page only says how to open them.
 
 ## Open from the File tab

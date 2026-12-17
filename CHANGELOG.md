@@ -4,9 +4,7 @@ All notable, user-visible changes of the DataCraft crate family. The family
 versions in lockstep (see `docs/PUBLISHING.md`); entries are
 crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com).
 
-## [Unreleased]
-
-*Next version: 0.2.5 (patch).*
+## [0.2.5] - 2026-12-18
 
 ### Added
 - ui: the datasheet carries an always-visible inline filter row under the

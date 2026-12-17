@@ -10,7 +10,7 @@ sample.
 For DataCraft, a database is something on disk that it opens: a Jet/ACE file
 (`.mdb`, `.accdb`), a SQLite file, a CSV directory, or an Excel workbook.
 Which of these can be read, written or only looked at is the
-[compatibility matrix](../../../README.md#compatibility-matrix-verified-2026-12-05)'s
+[compatibility matrix](../../../README.md#compatibility-matrix-verified-2026-12-18)'s
 job — this page never repeats it.
 
 Opening a database reads its catalog and a bounded window of rows. It does

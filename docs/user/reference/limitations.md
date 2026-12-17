@@ -2,7 +2,7 @@
 
 This page names what DataCraft deliberately does not do, and why. It is
 the short form: which formats, paths and limits are verified lives in the
-[compatibility matrix](../../../README.md#compatibility-matrix-verified-2026-12-05),
+[compatibility matrix](../../../README.md#compatibility-matrix-verified-2026-12-18),
 with the evidence in [COMPATIBILITY.md](../../COMPATIBILITY.md).
 
 Status: checked against the build of 2026-12-05.
@@ -126,5 +126,5 @@ Status: checked against the build of 2026-12-05.
 ## Next
 
 - [Errors](errors.md) — the refusal text, its cause and the remedy.
-- [Compatibility matrix](../../../README.md#compatibility-matrix-verified-2026-12-05) —
+- [Compatibility matrix](../../../README.md#compatibility-matrix-verified-2026-12-18) —
   what is verified, and with which evidence.
