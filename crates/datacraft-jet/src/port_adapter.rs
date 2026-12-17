@@ -19,6 +19,7 @@
 //!   (BACKLOG M4/M7/M8).
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use datacraft_core::port::{
     DatabaseFormat, DriverCapabilities, DriverId, OpenedDatabase, PortError, SourceFacts,
@@ -36,7 +37,7 @@ use crate::types::FormatVersion;
 /// The Jet4 backend as a [`StoragePort`](datacraft_core::port::StoragePort) (read/write).
 #[derive(Debug, Default)]
 pub struct Jet4Port {
-    reader: Option<Jet4TableReader>,
+    reader: Option<Rc<Jet4TableReader>>,
     tables: Vec<TableDef>,
     /// TDEF page of every catalogued table (the writer's identity).
     pages: Vec<(String, u32)>,
@@ -165,7 +166,7 @@ impl datacraft_core::port::DriverPort for Jet4Port {
         self.links = links;
         self.vba = vba;
         self.vba_error = vba_error;
-        self.reader = Some(reader);
+        self.reader = Some(Rc::new(reader));
         self.path = Some(path.to_path_buf());
         self.lock_file = crate::port_lock::detect_lock_file(path);
         self.facts = crate::port_health::inspect(self.reader.as_ref().expect("just assigned"));

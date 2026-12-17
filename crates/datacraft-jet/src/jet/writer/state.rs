@@ -17,7 +17,7 @@ impl Jet4Writer {
         if let Some(def) = self.tdef_cache.borrow().get(&tdef_page) {
             return Ok(def.clone());
         }
-        let def = JetTableDef::decode(&self.file, tdef_page)?;
+        let def = JetTableDef::decode_pages(self, tdef_page)?;
         self.tdef_cache.borrow_mut().insert(tdef_page, def.clone());
         Ok(def)
     }
@@ -35,20 +35,18 @@ impl Jet4Writer {
     /// landing on a word the engine refuses (`0x0000`/`0x0001`).
     pub(crate) fn advance_tail_counter(&mut self) -> Result<(), StorageError> {
         const AT: usize = 0xE02;
-        let raw = self
-            .file
-            .get(AT..AT + 2)
-            .ok_or_else(|| StorageError::Corrupt {
-                context: "page 0 tail".into(),
-                detail: "the file is shorter than the tail counter word".to_owned(),
-            })?;
+        let page = self.read_page(0)?;
+        let raw = page.get(AT..AT + 2).ok_or_else(|| StorageError::Corrupt {
+            context: "page 0 tail".into(),
+            detail: "the file is shorter than the tail counter word".to_owned(),
+        })?;
         let current = u16::from_le_bytes([raw[0], raw[1]]);
         let next = if !(0x0100..u16::MAX).contains(&current) {
             0x0100
         } else {
             current + 1
         };
-        self.file[AT..AT + 2].copy_from_slice(&next.to_le_bytes());
+        self.edit_page(0)?[AT..AT + 2].copy_from_slice(&next.to_le_bytes());
         Ok(())
     }
 }

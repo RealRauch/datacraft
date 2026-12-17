@@ -13,14 +13,14 @@ impl Jet4Writer {
         if let Some(map) = self.map_cache.borrow().get(&(map_ref.page, map_ref.row)) {
             return Ok(map.clone());
         }
-        let page = self.header.page_slice(&self.file, map_ref.page)?;
-        if page_type(page) != PAGE_TYPE_DATA {
+        let page = self.read_page(map_ref.page)?;
+        if page_type(&page) != PAGE_TYPE_DATA {
             return Err(StorageError::Corrupt {
                 context: "usage map".into(),
                 detail: format!("map page {} is not a data page", map_ref.page),
             });
         }
-        let decoded = DataPage::decode(page)?;
+        let decoded = DataPage::decode(&page)?;
         let (start, end) = decoded
             .records
             .get(map_ref.row as usize)
@@ -48,8 +48,8 @@ impl Jet4Writer {
     /// Whether `map_ref` shares its data page with other rows (the table's
     /// usage page) — the condition for relocating a grown row.
     pub(crate) fn map_page_is_shared(&self, map_ref: MapRef) -> Result<bool, StorageError> {
-        let page = self.header.page_slice(&self.file, map_ref.page)?;
-        let decoded = DataPage::decode(page)?;
+        let page = self.read_page(map_ref.page)?;
+        let decoded = DataPage::decode(&page)?;
         Ok(decoded.records.len() > 1)
     }
 

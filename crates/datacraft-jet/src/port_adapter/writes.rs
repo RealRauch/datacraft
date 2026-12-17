@@ -1,12 +1,14 @@
 //! The writer plumbing of the Jet4 port (the proactive L30 split of
 //! `port_adapter.rs`): table identity lookups and the single writer
 //! choke point every write path funnels through — including the Access
-//! lock-file guard (step 53.1, item M59) and the crash-safe in-place page
+//! lock-file guard (step 53.1, item M59), the crash-safe in-place page
 //! commit with its temporary rollback journal (phase 153, step 153.1;
-//! item M171).
+//! item M171) and the page-backed writer overlay (phase 159, step 159.1;
+//! item M186).
 
 use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
+use std::rc::Rc;
 
 use datacraft_core::port::PortError;
 use datacraft_core::schema::TableDef;
@@ -16,7 +18,6 @@ use crate::jet::complex::ComplexCatalog;
 use crate::jet::crypto::PageEncryption;
 use crate::jet::header::FileHeader;
 use crate::jet::journal;
-use crate::jet::reader::Jet4TableReader;
 use crate::jet::writer::Jet4Writer;
 use crate::port_errors::{map_open, map_write, no_database};
 
@@ -82,26 +83,35 @@ impl Jet4Port {
             return Err(self.locked_error());
         }
         let path = self.path.clone().ok_or_else(no_database)?;
-        let (bytes, encryption, header_info) = {
+        let (reader_rc, encryption, header_info) = {
             let reader = self.reader.as_ref().ok_or_else(no_database)?;
             (
-                reader.materialize().map_err(map_write)?,
+                Rc::clone(reader),
                 reader.encryption().copied(),
                 reader.header_info().cloned(),
             )
         };
-        let mut writer = Jet4Writer::new(bytes).map_err(map_write)?;
+        let original_header = reader_rc.header().clone();
+        if original_header.format == crate::types::FormatVersion::Jet3 {
+            return Err(PortError::Unsupported {
+                reason: "Jet3 (Access 97) databases are not supported yet (BACKLOG L1)".into(),
+            });
+        }
+        let mut writer = Jet4Writer::from_pages(reader_rc, original_header.clone());
         let out = op(&mut writer).map_err(map_write)?;
         writer.advance_tail_counter().map_err(map_write)?;
-        let decrypted = writer.into_file();
-        {
-            let reader = self.reader.as_ref().ok_or_else(no_database)?;
-            persist_in_place(&path, reader, &decrypted, encryption.as_ref())?;
-        }
-        // The writer works on decrypted bytes; the new reader is built from
-        // the same image (no second whole-file materialization), so page
-        // encryption and the page-0 facts ride along unchanged.
-        let reader = Jet4TableReader::from_decrypted_keeping(decrypted, encryption, header_info)
+        let dirty = changed_pages(&writer).map_err(map_write)?;
+        persist_in_place(
+            &path,
+            &original_header,
+            &writer,
+            &dirty,
+            encryption.as_ref(),
+        )?;
+        // The writer image is overlaid on the old reader; a new reader over
+        // the same image sees every dirty page without a whole-file copy.
+        let reader = writer
+            .reader_view(encryption, header_info)
             .map_err(map_open)?;
         if refresh_catalog {
             let complex = ComplexCatalog::read(&reader).map_err(map_open)?;
@@ -113,30 +123,30 @@ impl Jet4Port {
                 .collect();
             self.complex = complex;
         }
-        self.reader = Some(reader);
+        self.reader = Some(Rc::new(reader));
         Ok(out)
     }
 }
 
-/// Persists `decrypted` at `path` page by page: journal the pre-images of
-/// the changed pages, flush, write only those pages, flush, unlink the
-/// journal as the commit point. Pages appended by the commit need no
-/// pre-image — recovery truncates to the original length.
+/// Persists the dirty pages at `path`: journal the pre-images of the pages
+/// that existed before the commit, flush, write only those pages, flush,
+/// unlink the journal as the commit point. Pages appended by the commit
+/// need no pre-image — recovery truncates to the original length.
 fn persist_in_place(
     path: &Path,
-    reader: &Jet4TableReader,
-    decrypted: &[u8],
+    header: &FileHeader,
+    writer: &Jet4Writer,
+    dirty: &[DirtyPage],
     encryption: Option<&PageEncryption>,
 ) -> Result<(), PortError> {
-    let header = reader.header().clone();
-    let dirty = changed_pages(reader, decrypted).map_err(map_write)?;
     if dirty.is_empty() {
         return Ok(());
     }
     let original_len = (header.page_count * header.page_size) as u64;
-    let preimages = journal_preimages(&dirty, &header, encryption).map_err(map_write)?;
+    let preimages = journal_preimages(dirty, header, encryption).map_err(map_write)?;
+    let final_zero = writer.read_page(0).map_err(map_write)?;
     let page_zero =
-        page_zero_preimage(decrypted, &header, encryption, &preimages).map_err(map_write)?;
+        page_zero_preimage(&final_zero, header, encryption, &preimages).map_err(map_write)?;
     journal::write(
         path,
         header.page_size as u32,
@@ -145,7 +155,7 @@ fn persist_in_place(
         &preimages,
     )
     .map_err(map_write)?;
-    let write_result = write_pages(path, &dirty, &header, encryption);
+    let write_result = write_pages(path, dirty, header, encryption);
     if let Err(error) = write_result {
         // Roll back through the same recovery path a crash would take; the
         // journal stays if even that fails, so the next open still restores.
@@ -158,37 +168,17 @@ fn persist_in_place(
     Ok(())
 }
 
-/// Compares every page of `decrypted` with the reader's pre-commit image.
-fn changed_pages(
-    reader: &Jet4TableReader,
-    decrypted: &[u8],
-) -> Result<Vec<DirtyPage>, StorageError> {
-    let header = reader.header();
-    let page_size = header.page_size;
-    let original_pages = header.page_count;
-    let final_pages = decrypted.len() / page_size;
-    let mut pages = Vec::new();
-    for page in 0..final_pages as u32 {
-        let start = page as usize * page_size;
-        let after = &decrypted[start..start + page_size];
-        if (page as usize) < original_pages {
-            let before = reader.page(page)?;
-            if before.as_ref() != after {
-                pages.push(DirtyPage {
-                    page,
-                    before: Some(before.to_vec()),
-                    after: after.to_vec(),
-                });
-            }
-        } else {
-            pages.push(DirtyPage {
-                page,
-                before: None,
-                after: after.to_vec(),
-            });
-        }
-    }
-    Ok(pages)
+/// Reads the writer's changed-page diff (overlay against the base reader).
+fn changed_pages(writer: &Jet4Writer) -> Result<Vec<DirtyPage>, StorageError> {
+    Ok(writer
+        .changed_pages()?
+        .into_iter()
+        .map(|(page, before, after)| DirtyPage {
+            page,
+            before,
+            after,
+        })
+        .collect())
 }
 
 /// On-disk pre-images of the pages that existed before the commit.
@@ -213,7 +203,7 @@ fn journal_preimages(
 /// between the pre-image and the final image except for the tail word,
 /// which the fingerprint excludes).
 fn page_zero_preimage(
-    decrypted: &[u8],
+    final_zero: &[u8],
     header: &FileHeader,
     encryption: Option<&PageEncryption>,
     preimages: &[(u32, Vec<u8>)],
@@ -221,7 +211,7 @@ fn page_zero_preimage(
     if let Some((_, raw)) = preimages.iter().find(|(page, _)| *page == 0) {
         return Ok(raw.clone());
     }
-    let mut raw = decrypted[..header.page_size].to_vec();
+    let mut raw = final_zero[..header.page_size].to_vec();
     crate::jet::crypto::encrypt_page(0, &mut raw, header, encryption)?;
     Ok(raw)
 }

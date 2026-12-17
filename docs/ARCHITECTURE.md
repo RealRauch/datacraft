@@ -165,9 +165,12 @@ the changed pages into `<database>.datacraft-journal` (fsync), rewrites only
 those pages in place with their per-page encryption, advances the page-0 tail
 counter and unlinks the journal as the commit point; `PageStore::open` restores
 a matching journal before reading page 0 and refuses a foreign one. The
-writer's read-modify-write image is still one decrypted copy (M186); the
-journal and changed-page buffers are O(dirty pages). Format details live in
-`docs/FORMAT-JET.md` ("In-place page commit and rollback journal").
+writer is page-backed since phase 159 (M186): `PageImage` reads untouched
+pages from the open reader on demand and keeps only dirty pages in an
+overlay, so the changed-page diff is the overlay itself and peak memory is
+O(dirty pages), independent of file size; the journal and encryption stay
+unchanged. Format details live in `docs/FORMAT-JET.md` ("In-place page
+commit and rollback journal").
 
 **Sources** (phase 65, item L8; ADR-7): `OpenDatabase` carries an additive `source: Option<SourceSpec>` — `None` (absent on the wire) keeps the plain `path` open byte-identically; `Some` is authoritative (`Path` must agree with the command path, `Uri` resolves `file://` URIs to their local path with RFC 8089 drive forms and `%HH` decoding, and every other scheme answers the precise no-server-driver boundary naming the scheme and ADR-7). The open session keeps its spec: the snapshot carries `source`, a core-side `Display` is the single render point, and the `.datacraft` sidecar stays file-bound (filesystem-backed sessions only — every session today). The backstage Open entry, the CLI `open` argument and the raw wire all accept the URI form; the first actual server driver decides credentials/SSL behind the no-async rule and gains the ADR-7 extension note at its planning.
 
@@ -358,8 +361,16 @@ fingerprint and the delete-safety invariants.
   pinned, per-page RC4) replaces the whole-file buffer, so an open session's
   memory no longer scales with the file (idle open ≈5–7 MB at 10k–1M rows);
   rows are read windowed through cached per-page live-row prefix sums and
-  only a table's own pages are walked. Persisted accelerators stay ephemeral
-  and deletable (ADR-12, §21).
+  only a table's own pages are walked. A shifted usage-map window marks
+  owner pages only - it is not an implicit owned prefix (phase 160, M183);
+  mapped row totals are validated against the TDEF count with a full-scan
+  fallback, closing the 1M open cost without a cache artifact. Persisted
+  accelerators stay ephemeral and deletable (ADR-12, §21).
+- Shadow SQL and the whole-table readers (QBE, distinct values, export, the
+  datasheet's documented upgrade) stream bounded `WINDOW_ROWS` windows
+  through the `WindowRows` seam into a temp-file SQLite database with a
+  bounded cache (`cache_size`, `temp_store = FILE`), removed on every
+  outcome; no source is loaded whole into memory (phase 158, M185).
 - Target: 60 FPS with million-row virtual scrolling; no per-frame allocations
   on the hot path (reuse `Vec`/`String` buffers).
 - In-code iconography: egui `Painter` vector primitives; the backstage/chrome
@@ -1167,3 +1178,43 @@ now probes equality-join partners through physical indexes instead of
 materializing them, and the revisit trigger (a new ADR-12 addendum after the
 154.4 measurements) still applies. No cache file, fingerprint or reader
 change lands in phase 154.
+
+## 22. 1M open owner-page resolution - decision record (ADR-13)
+
+**Decision record (ADR-13, 2026-12-17; item M183, phase 160 step 160.1):
+none of the three planned options is built - the `MSysQueries` owner-page
+scan is removed by correcting the usage-map window interpretation.**
+
+**Context.** The 152.4/154.4 records traced the ~40 ms 1M open cost to
+`native_queries()` reading `MSysQueries`, whose engine-written usage-map row
+is a 64-byte window at `start_page = 12424` marking the single real data
+page `12429`. The reader treated every page below `start_page` as an
+implicit owned prefix (`1..start_page`), so it walked ~12 400 pages to find
+one. The three options weighed in M183 were:
+
+1. **Lazy native-query load (rejected).** It changes the snapshot product
+   contract (queries appear later) and still leaves the structural scan for
+   the first snapshot/inspection; the error surface (`native_queries_error`)
+   would become timing-dependent.
+2. **ADR-12 page-directory addendum (rejected).** A persisted cache artifact
+   is not justified for one first-open structural pass and contradicts the
+   154.3 no-cache decision; delete-safety, fingerprint and invalidation cost
+   would be added for a bug in the reader's map interpretation.
+3. **Shared per-session owner index (rejected).** It amortizes repeat scans
+   in one session but cannot lower the first cold open, which is the measured
+   cell; the 1M process open is one session.
+
+**Decision.** The table's own usage map is authoritative for its window:
+pages below `start_page` are *not* implicitly owned. `count_pages` already
+rejects an incomplete map when the mapped live-row total is below the TDEF
+`num_rows` and falls back to the full scan, so dropping the synthetic prefix
+keeps every row reachable while making the mapped window honest. The same
+row-count validation covers shifted maps from large writer tables. No cache
+artifact, no lazy snapshot change and no extra index are introduced.
+
+**Verification (step 160.2/160.3).** The reader contract
+`a_shifted_window_does_not_scan_pages_below_its_start` pins the bounded page
+reads; `cli-open` on the 1M benchmark file drops from 61.06 ms to 15.37 ms
+end-to-end (low single-digit open work, under the 20 ms target) with
+identical native-query and snapshot results; see `docs/BENCHMARKS.md`
+§160.3.

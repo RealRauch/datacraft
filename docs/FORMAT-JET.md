@@ -336,7 +336,15 @@ Structure (verified at 1M rows, three levels):
   linear walk; a separator page that cannot expose its first key falls back
   to the whole-leaf-chain walk (correct, slower). The shadow-SQL path
   materializes only the tables the statement names (conservative
-  case-insensitive match), so an unreferenced table is never read.
+  case-insensitive match), so an unreferenced table is never read; since
+  phase 158 (M185) it streams bounded `WINDOW_ROWS` windows into a temp-file
+  SQLite database with a bounded cache and removes the file on every outcome.
+- **Shifted usage-map windows (phase 160, M183):** a table usage map with a
+  high `start_page` marks only the owner pages in its window; pages below
+  `start_page` are not an implicit owned prefix. The mapped live-row total
+  is validated against the TDEF `num_rows`, falling back to the full scan
+  when incomplete - engine-written `MSysQueries` (one page at 12429 behind a
+  window at 12424) now reads one page instead of scanning the file.
 - the len-13 pointer sits between key and child and reads as
   `(page:u24 BE, row:u8)` - a data-page location of the separator's row.
 - **Engine prefix compression (phase 144, step 144.1; item M164):** every
@@ -1037,9 +1045,11 @@ point has not been reached).
 The journal path sits beside the database, so the M59 Access-lock refusal still
 runs ahead of every write session, and a foreign `.ldb`/`.laccdb` session never
 sees a write. Row-only commits keep the in-memory catalog and table inventory;
-schema commits re-read them. The writer's read-modify-write image is still one
-decrypted copy of the file (a page-backed writer is the recorded follow-up,
-M186); the journal and the changed-page buffers are O(dirty pages).
+schema commits re-read them. Since phase 159 (M186) the writer image is
+page-backed: untouched pages are read from the open reader on demand, only
+dirty pages live in the overlay, and the changed-page diff reads that
+overlay - peak memory is O(dirty pages), independent of file size. The
+journal and per-page encryption stay unchanged.
 
 ## Row update and delete (writer — 2026-11-01, step 11.10, BACKLOG H40)
 
@@ -1188,7 +1198,7 @@ Verified against `fixtures/complexDataV2007.accdb` (jackcess V2007) and
   literal criteria text. Text equality compares case-sensitively (byte
   order), unlike Access's `Option Compare Database`.
 - **SQL shadow engine:** complex cells materialize as their display text
-  (documented lossiness; the in-memory SQLite database has no complex type).
+  (documented lossiness; the temp-file SQLite database has no complex type).
 - **Writes:** complex columns are read-only (a precise `Unsupported` on
   insert/update/create); the writer does not build flat tables yet.
 - **Oracle:** mdb-tools hides the `f_` tables; `tests/oracle.rs` skips them and

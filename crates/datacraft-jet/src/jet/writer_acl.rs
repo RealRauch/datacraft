@@ -47,7 +47,7 @@ impl Jet4Writer {
     /// Derives the new object's ACL from the file's catalog and ACL table.
     /// Files without a readable `MSysACEs` answer `None` (nothing to grant).
     pub(crate) fn object_acl(&self) -> Result<Option<ObjectAcl>, StorageError> {
-        let reader = Jet4TableReader::from_decrypted(self.file.clone(), None)?;
+        let reader = self.reader_view(None, None)?;
         let catalog = reader.catalog()?;
         let Some(aces_page) = catalog
             .iter()
@@ -56,7 +56,7 @@ impl Jet4Writer {
         else {
             return Ok(None);
         };
-        let catalog_def = JetTableDef::decode(&self.file, CATALOG_TDEF_PAGE)?;
+        let catalog_def = JetTableDef::decode_pages(self, CATALOG_TDEF_PAGE)?;
         let Some(owner_sid) = Self::database_owner(&reader, &catalog_def)? else {
             return Ok(None);
         };
@@ -89,7 +89,7 @@ impl Jet4Writer {
         aces_page: u32,
         owner: &[u8],
     ) -> Result<Option<Vec<u8>>, StorageError> {
-        let def = JetTableDef::decode(&self.file, aces_page)?;
+        let def = JetTableDef::decode_pages(self, aces_page)?;
         let rows = reader.read_table(aces_page)?.rows;
         Ok(workgroup_sid_in(&def, &rows, owner))
     }
@@ -100,7 +100,7 @@ impl Jet4Writer {
         object_id: u32,
         acl: &ObjectAcl,
     ) -> Result<(), StorageError> {
-        let def = JetTableDef::decode(&self.file, acl.aces_page)?;
+        let def = JetTableDef::decode_pages(self, acl.aces_page)?;
         for (sid, mask) in &acl.grants {
             let values: Vec<StorageValue> = def
                 .columns

@@ -9,6 +9,19 @@ crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com)
 *Next version: 0.2.5 (patch).*
 
 ### Added
+- query/core: shadow SQL streams bounded `WINDOW_ROWS` windows into a
+  throwaway temp-file SQLite database with a bounded cache and removes the
+  file on every outcome; QBE, distinct values, export and the datasheet's
+  explicit upgrade share the windowed seam, so a 1M-row `SELECT` stays at
+  ~10.8 MB peak independent of table size (phase 158, M185).
+- jet: `Jet4Writer` is page-backed with a dirty-page overlay - untouched
+  pages are read on demand from the open reader, the changed-page diff is
+  the overlay, and a 1000-row batch peaks at 18.3 MB on both the 100k and
+  1M files (phase 159, M186).
+- jet: a shifted table usage-map window is read as marked owner pages only;
+  the TDEF row-count validation keeps the fallback, cutting the 1M open
+  from 61 ms to 15.4 ms end-to-end with identical native queries and
+  snapshot results (phase 160, M183; ADR-13).
 - csv/xlsx: sources above the documented 512 MiB budget answer a locatable
   refusal at open naming the file, its size and the limit instead of
   aborting on allocation; sources at or below the budget read exactly as

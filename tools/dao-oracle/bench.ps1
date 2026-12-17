@@ -506,6 +506,23 @@ try {
             }
             exit 0
         }
+        'cli-select-ram' {
+            # Phase 158 (M185): one COUNT(*) over the table through the
+            # windowed shadow engine; the peak working set must not grow
+            # with the table size (the source streams into a temp file).
+            if (-not $Path) { throw 'cli-select-ram requires -Path' }
+            $session = New-CliSession $Path
+            try {
+                $reply = Send-Dispatch $session '{"RunSql":{"sql":"SELECT COUNT(*) AS n FROM a"}}'
+                if ($null -eq $reply.result) { throw 'the select did not run' }
+                $session.Process.Refresh()
+                $peakMb = [Math]::Round($session.Process.PeakWorkingSet64 / 1MB, 1)
+                Write-Output ("label=cli_select_ram peak_working_set_mb={0}" -f $peakMb)
+            } finally {
+                Stop-CliSession $session
+            }
+            exit 0
+        }
         'cli-insert-ram' {
             if (-not $Path) { throw 'cli-insert-ram requires -Path' }
             $session = New-CliSession $Path

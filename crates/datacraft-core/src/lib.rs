@@ -64,6 +64,7 @@ pub mod snapshot;
 #[cfg(feature = "sql-engine")]
 pub use datacraft_query::sql_engine;
 pub use datacraft_query::sql_types;
+pub use datacraft_query::window_source;
 pub mod state;
 pub mod templates;
 pub mod transport;

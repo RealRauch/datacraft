@@ -18,3 +18,4 @@ pub mod query_engine;
 #[cfg(feature = "sql-engine")]
 pub mod sql_engine;
 pub mod sql_types;
+pub mod window_source;

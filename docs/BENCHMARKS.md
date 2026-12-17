@@ -1,4 +1,4 @@
-# DataCraft benchmarks - family A against DAO (phase 103, item M134; re-measured 106.6, 113.3, 117.3, 140.5, 144.3, 152.4 and 154.4)
+# DataCraft benchmarks - family A against DAO (phase 103, item M134; re-measured 106.6, 113.3, 117.3, 140.5, 144.3, 152.4, 154.4, 158.3, 159.3 and 160.3)
 
 > Status: first measured delivery 2026-11-27 (phase 103, step 103.3), re-measured
 > 2026-11-29 (106.6, indexed writes and compaction), 2026-12-01 (113.3, the
@@ -6,8 +6,11 @@
 > correction), 2026-12-06 (140.5, the page-bulk compact and the 1M class),
 > 2026-12-06 (144.3, index descent and probe joins), 2026-12-09 (152.4,
 > the on-demand page store and the windowed reads; 153.3, the in-place page
-> commits and batch validation) and 2026-12-16 (154.4, equality-join probing
-> and range pushdown) - the later sections say which record they replace.
+> commits and batch validation), 2026-12-16 (154.4, equality-join probing
+> and range pushdown) and 2026-12-17 (158.3, windowed shadow SQL and
+> temp-file engine; 159.3, the page-backed writer overlay; 160.3, the 1M
+> open after the shifted usage-map window correction) - the later sections
+> say which record they replace.
 > Instrument: `tools/dao-oracle/bench.ps1` (method + harness in one place;
 > the DAO-oracle README documents the black-box ground rules — timing is
 > own observation, clean-room discipline untouched).
@@ -269,6 +272,71 @@ improves slightly on the 152.4 record while the filter/join paths stay small
 on the narrowed sets. Idle-open memory, write throughput and compact numbers
 are unchanged from the 153.3 record (phase 154 touches neither the reader
 buffer nor the writer).
+
+## 158.3 measurement (2026-12-17) - windowed shadow SQL and temp-file engine
+
+Same machine/environment as above; release build; the generated fixtures
+under `%TEMP%\datacraft-bench-152`. `cli-select-ram` runs
+`SELECT COUNT(*) AS n FROM a` in one persistent CLI repl session and reports
+the process peak working set; the shadow engine streams bounded
+`WINDOW_ROWS` windows into a temp-file SQLite database with a bounded cache.
+
+| Point | Peak working set |
+| --- | --- |
+| 10k rows | 7.0 MB |
+| 100k rows | 10.5 MB |
+| 1M rows | 10.8 MB |
+
+The 100× table growth from 10k to 1M moves the transient peak by under 4 MB
+(process baseline included), versus a whole-table materialization that
+would scale with row count. The temp file is removed on success, on a failed
+statement and on a failed source read (`shadow_cleanup` contract); QBE,
+distinct values, export and the datasheet's explicit upgrade share the same
+windowed seam (`query_engine::run_query_windows`, `distinct_values_windows`,
+`export_table_windows`).
+
+## 159.3 re-measurement (2026-12-17) - page-backed writer overlay
+
+Same machine/environment; release build; `cli-insert-ram` one 1000-row batch
+into table `c` on scratch copies of the generated fixtures. Phase 159 backs
+`Jet4Writer` with a page provider and a dirty-page overlay: untouched pages
+are never materialised, the changed-page diff is the overlay, and the
+journal, per-page encryption and page-0 tail counter stay unchanged.
+
+| Point | 153.3 peak | 159.3 peak |
+| --- | --- | --- |
+| 10k (0.61 MB file) | 16.6 MB | 15.8 MB |
+| 100k (4.86 MB file) | 21.7 MB | 18.3 MB |
+| 1M (51.22 MB file) | not measured | 18.3 MB |
+
+The ~46 MB larger 1M file moves the peak by 0.0 MB against 100k: commit
+memory is O(dirty pages), independent of file size. The overlay contract
+pins that only the touched page is fetched and diffed
+(`the_overlay_fetches_and_diffs_only_dirty_pages`,
+`appended_pages_diff_without_a_preimage`), and the full Jet suite
+(journal, index, cascade, ACE round-trips) stays green.
+
+## 160.3 re-measurement (2026-12-17) - 1M open after the owner-page fix
+
+Same machine/environment; N = 10; release build; `cli-open` on the generated
+fixtures `%TEMP%\datacraft-bench-152`. ADR-13 §22: a shifted per-table
+usage-map window marks the owner page only and is no longer treated as an
+implicit owned prefix; the TDEF row-count validation keeps the full-scan
+fallback for incomplete maps.
+
+| Point | 154.4 median | 160.3 median |
+| --- | --- | --- |
+| 10k open | 11.89 ms | 9.85 ms |
+| 100k open | 18.70 ms | 14.90 ms |
+| 1M open | 61.06 ms | **15.37 ms** |
+
+p25/p75 (160.3, DataCraft): 9.42/10.15, 14.29/14.99, 14.79/16.26 ms. The
+CLI startup baseline is 8.70 ms, so the 1M open work drops from ~52 ms to
+~6.7 ms end to end at 15.37 ms - under the 20 ms target with identical
+native-query and snapshot results. The bounded caller contract
+`a_shifted_window_does_not_scan_pages_below_its_start` pins fewer than 80
+page reads on a shifted window where the old reader walked every page below
+`start_page`.
 
 ## Results (medians in ms; p25/p75 in the harness output)
 

@@ -98,6 +98,17 @@ pub fn distinct_values(
     rows: &[Vec<FieldValue>],
     field: &str,
 ) -> Result<DistinctValues, EngineError> {
+    let windows = crate::window_source::SliceRows(rows);
+    distinct_values_windows(table, &windows, field)
+}
+
+/// Windowed form of [`distinct_values`] (phase 158, step 158.2; M185):
+/// the rows arrive in bounded windows instead of one whole-table vector.
+pub fn distinct_values_windows(
+    table: &TableDef,
+    windows: &dyn crate::window_source::WindowRows,
+    field: &str,
+) -> Result<DistinctValues, EngineError> {
     let index = table
         .fields
         .iter()
@@ -109,18 +120,22 @@ pub fn distinct_values(
     let mut blank = false;
     let mut seen: std::collections::BTreeMap<String, FieldValue> =
         std::collections::BTreeMap::new();
-    for row in rows {
-        let value = &row[index];
-        if value == &FieldValue::Null {
-            blank = true;
-            continue;
+    crate::window_source::for_each_window(windows, |_, rows| {
+        for row in rows {
+            let value = &row[index];
+            if value == &FieldValue::Null {
+                blank = true;
+                continue;
+            }
+            seen.entry(datacraft_types::display_value_for(
+                value,
+                Some(&table.fields[index].kind),
+            ))
+            .or_insert_with(|| value.clone());
         }
-        seen.entry(datacraft_types::display_value_for(
-            value,
-            Some(&table.fields[index].kind),
-        ))
-        .or_insert_with(|| value.clone());
-    }
+        Ok(())
+    })
+    .map_err(|detail| EngineError::SourceRead { detail })?;
     let mut rendered: Vec<(String, FieldValue)> = seen.into_iter().collect();
     rendered.sort_by(|(_, a), (_, b)| sort_compare(a, b));
     let truncated = rendered.len() > VALUE_LIST_LIMIT;

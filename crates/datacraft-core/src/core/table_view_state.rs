@@ -146,17 +146,8 @@ impl Core {
         else {
             return failed(FailureCode::NotFound, format!("unknown table {table:?}"));
         };
-        let rows = match self.port.read_rows(
-            &definition.name,
-            crate::port::RowRange {
-                start: 0,
-                len: usize::MAX,
-            },
-        ) {
-            Ok(rows) => rows,
-            Err(error) => return failed(FailureCode::Port, error.to_string()),
-        };
-        match crate::table_view::distinct_values(&definition, &rows, field) {
+        let windows = crate::core::row_windows::PortWindows::new(self, definition.name.clone());
+        match crate::table_view::distinct_values_windows(&definition, &windows, field) {
             Ok(listed) => {
                 let canonical = definition
                     .fields
@@ -172,7 +163,14 @@ impl Core {
                     truncated: listed.truncated,
                 }]
             }
-            Err(error) => failed(FailureCode::NotFound, error.to_string()),
+            Err(error) => {
+                let code = if matches!(error, crate::query_engine::EngineError::SourceRead { .. }) {
+                    FailureCode::Port
+                } else {
+                    FailureCode::NotFound
+                };
+                failed(code, error.to_string())
+            }
         }
     }
 
@@ -212,20 +210,20 @@ impl Core {
                 format!("field {field:?} is not a field of {table:?}"),
             );
         };
-        let rows = match self.port.read_rows(
-            &definition.name,
-            crate::port::RowRange {
-                start: 0,
-                len: usize::MAX,
-            },
-        ) {
-            Ok(rows) => rows,
-            Err(error) => return failed(FailureCode::Port, error.to_string()),
-        };
-        let listed = match crate::table_view::distinct_values(&definition, &rows, &column.name) {
-            Ok(listed) => listed,
-            Err(error) => return failed(FailureCode::NotFound, error.to_string()),
-        };
+        let windows = crate::core::row_windows::PortWindows::new(self, definition.name.clone());
+        let listed =
+            match crate::table_view::distinct_values_windows(&definition, &windows, &column.name) {
+                Ok(listed) => listed,
+                Err(error) => {
+                    let code =
+                        if matches!(error, crate::query_engine::EngineError::SourceRead { .. }) {
+                            FailureCode::Port
+                        } else {
+                            FailureCode::NotFound
+                        };
+                    return failed(code, error.to_string());
+                }
+            };
         let filter = match value {
             Some(text) => {
                 if !listed.values.iter().any(|candidate| candidate == text) {

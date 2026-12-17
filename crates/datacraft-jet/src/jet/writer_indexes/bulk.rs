@@ -38,7 +38,7 @@ impl Jet4Writer {
         tdef_page: u32,
         rows: &[(Vec<StorageValue>, (u32, usize))],
     ) -> Result<(), StorageError> {
-        let def = JetTableDef::decode(&self.file, tdef_page)?;
+        let def = JetTableDef::decode_pages(self, tdef_page)?;
         let indexes = physical_indexes(&def)?;
         if indexes.is_empty() {
             return Ok(());
@@ -139,8 +139,7 @@ impl Jet4Writer {
     }
 
     fn write_index_page(&mut self, page: u32, encoded: &[u8]) -> Result<(), StorageError> {
-        let base = self.header.page_offset(page)? as usize;
-        self.file[base..base + encoded.len()].copy_from_slice(encoded);
+        self.edit_page(page)?[..encoded.len()].copy_from_slice(encoded);
         Ok(())
     }
 }

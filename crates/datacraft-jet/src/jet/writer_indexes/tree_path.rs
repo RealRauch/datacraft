@@ -24,7 +24,7 @@ impl Jet4Writer {
         &self,
         root: u32,
         key: &[u8],
-        page_size: usize,
+        _page_size: usize,
     ) -> Result<Vec<u32>, StorageError> {
         let mut path = vec![root];
         let mut page_no = root;
@@ -34,15 +34,13 @@ impl Jet4Writer {
                     reason: format!("the index tree under page {root} is deeper than {MAX_DEPTH}"),
                 });
             }
-            let base = self.header.page_offset(page_no)? as usize;
             let page = self
-                .file
-                .get(base..base + page_size)
-                .ok_or_else(|| corrupt(format!("page {page_no} is beyond the file")))?;
+                .read_page(page_no)
+                .map_err(|_| corrupt(format!("page {page_no} is beyond the file")))?;
             match page[0] {
                 index_pages::PAGE_TYPE_LEAF => return Ok(path),
                 kind if kind == index_pages::index_pages_interior_type() => {
-                    let interior = index_pages::decode_interior(page_no, page)?;
+                    let interior = index_pages::decode_interior(page_no, &page)?;
                     let sought = if key.len() > 1 { &key[1..] } else { key };
                     let mut child = None;
                     for entry in &interior.entries {
@@ -110,8 +108,7 @@ impl Jet4Writer {
             parent.entries[position].pointer = Some(pointer);
             let was_last = position + 1 == parent.entries.len();
             let encoded = index_pages::encode_interior(&parent, page_size)?;
-            let base = self.header.page_offset(*parent_page)? as usize;
-            self.file[base..base + page_size].copy_from_slice(&encoded);
+            self.edit_page(*parent_page)?[..page_size].copy_from_slice(&encoded);
             if !was_last {
                 break;
             }
@@ -139,12 +136,10 @@ impl Jet4Writer {
         let prev = self.leaf_prev_page(leaf_page, page_size)?;
         let next = self.leaf_next_page(leaf_page, page_size)?;
         if prev != 0 {
-            let prev_base = self.header.page_offset(prev)? as usize;
-            self.file[prev_base + 16..prev_base + 20].copy_from_slice(&next.to_le_bytes());
+            self.edit_page(prev)?[16..20].copy_from_slice(&next.to_le_bytes());
         }
         if next != 0 {
-            let next_base = self.header.page_offset(next)? as usize;
-            self.file[next_base + 12..next_base + 16].copy_from_slice(&prev.to_le_bytes());
+            self.edit_page(next)?[12..16].copy_from_slice(&prev.to_le_bytes());
         }
         if parents.is_empty() {
             // The root was a leaf and the edit emptied it: the empty leaf is
@@ -189,8 +184,7 @@ impl Jet4Writer {
                         },
                         page_size,
                     )?;
-                    let base = self.header.page_offset(*parent_page)? as usize;
-                    self.file[base..base + page_size].copy_from_slice(&fresh);
+                    self.edit_page(*parent_page)?[..page_size].copy_from_slice(&fresh);
                     return Ok(());
                 }
                 child = *parent_page;
@@ -198,8 +192,7 @@ impl Jet4Writer {
             }
             parent.entries.remove(position);
             let encoded = index_pages::encode_interior(&parent, page_size)?;
-            let base = self.header.page_offset(*parent_page)? as usize;
-            self.file[base..base + page_size].copy_from_slice(&encoded);
+            self.edit_page(*parent_page)?[..page_size].copy_from_slice(&encoded);
             if position < parent.entries.len() {
                 // A sibling still ends the book here: nothing above changes.
                 return Ok(());
@@ -221,18 +214,17 @@ impl Jet4Writer {
     pub(super) fn walk_leaf_paths(
         &self,
         root: u32,
-        page_size: usize,
+        _page_size: usize,
     ) -> Result<Vec<(u32, Vec<u32>)>, StorageError> {
         let mut out = Vec::new();
         let mut parents = Vec::new();
-        self.walk_leaf_paths_inner(root, page_size, &mut parents, &mut out)?;
+        self.walk_leaf_paths_inner(root, &mut parents, &mut out)?;
         Ok(out)
     }
 
     fn walk_leaf_paths_inner(
         &self,
         page_no: u32,
-        page_size: usize,
         parents: &mut Vec<u32>,
         out: &mut Vec<(u32, Vec<u32>)>,
     ) -> Result<(), StorageError> {
@@ -241,18 +233,16 @@ impl Jet4Writer {
                 reason: format!("the index tree under page {page_no} is deeper than {MAX_DEPTH}"),
             });
         }
-        let base = self.header.page_offset(page_no)? as usize;
         let page = self
-            .file
-            .get(base..base + page_size)
-            .ok_or_else(|| corrupt(format!("page {page_no} is beyond the file")))?;
+            .read_page(page_no)
+            .map_err(|_| corrupt(format!("page {page_no} is beyond the file")))?;
         match page[0] {
             index_pages::PAGE_TYPE_LEAF => {
                 out.push((page_no, parents.clone()));
                 Ok(())
             }
             kind if kind == index_pages::index_pages_interior_type() => {
-                let interior = index_pages::decode_interior(page_no, page)?;
+                let interior = index_pages::decode_interior(page_no, &page)?;
                 parents.push(page_no);
                 for entry in &interior.entries {
                     if parents.contains(&entry.child) {
@@ -261,7 +251,7 @@ impl Jet4Writer {
                             entry.child
                         )));
                     }
-                    self.walk_leaf_paths_inner(entry.child, page_size, parents, out)?;
+                    self.walk_leaf_paths_inner(entry.child, parents, out)?;
                 }
                 parents.pop();
                 Ok(())

@@ -16,6 +16,7 @@ mod export;
 mod index_narrow;
 mod relationships;
 mod rename;
+mod row_windows;
 mod sql;
 mod table_view_state;
 mod tabs;
@@ -182,17 +183,8 @@ impl Core {
         else {
             return Err(format!("source table {:?} not found", def.table));
         };
-        let rows = self
-            .port
-            .read_rows(
-                &source.name,
-                crate::port::RowRange {
-                    start: 0,
-                    len: usize::MAX,
-                },
-            )
-            .map_err(|e| e.to_string())?;
-        crate::query_engine::run_query(&def, source, &rows).map_err(|e| e.to_string())
+        let windows = row_windows::PortWindows::new(self, source.name.clone());
+        crate::query_engine::run_query_windows(&def, source, &windows).map_err(|e| e.to_string())
     }
 
     /// A native saved query by name (step 15.3, M3) — the read-only

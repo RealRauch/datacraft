@@ -241,9 +241,10 @@ impl<'a> SessionContext<'a> {
         })
     }
 
-    /// A fresh read-only reader over the writer's live bytes.
+    /// A fresh read-only reader over the writer's live image (overlay +
+    /// base provider, no whole-file materialisation — phase 159, M186).
     fn session_reader(&self, writer: &Jet4Writer) -> Result<Jet4TableReader, PortError> {
-        Jet4TableReader::from_decrypted(writer.file().to_vec(), self.encryption).map_err(map_open)
+        writer.reader_view(self.encryption, None).map_err(map_open)
     }
 }
 

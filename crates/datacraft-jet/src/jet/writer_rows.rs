@@ -31,11 +31,11 @@ impl Jet4Writer {
         self.ensure_plausible_tdef(tdef_page)?;
         let mut live = 0usize;
         for page_no in 1..self.header.page_count as u32 {
-            let page = self.header.page_slice(&self.file, page_no)?;
-            if page_type(page) != PAGE_TYPE_DATA {
+            let page = self.read_page(page_no)?;
+            if page_type(&page) != PAGE_TYPE_DATA {
                 continue;
             }
-            let decoded = DataPage::decode(page)?;
+            let decoded = DataPage::decode(&page)?;
             if decoded.owner != tdef_page {
                 continue;
             }
@@ -61,10 +61,10 @@ impl Jet4Writer {
     /// row's bytes stay in place — Access reclaims them on compaction.
     pub fn delete_row(&mut self, tdef_page: u32, index: usize) -> Result<(), StorageError> {
         let (page_no, slot) = self.row_location(tdef_page, index)?;
-        let base = self.header.page_offset(page_no)? as usize;
-        let at = base + 14 + slot * 2;
-        let raw = u16::from_le_bytes([self.file[at], self.file[at + 1]]);
-        self.file[at..at + 2].copy_from_slice(&(raw | DELETED).to_le_bytes());
+        let at = 14 + slot * 2;
+        let page = self.edit_page(page_no)?;
+        let raw = u16::from_le_bytes([page[at], page[at + 1]]);
+        page[at..at + 2].copy_from_slice(&(raw | DELETED).to_le_bytes());
         self.adjust_num_rows(tdef_page, -1)?;
         let def = self.table_def_cached(tdef_page)?;
         self.remove_index_entries(tdef_page, &def, page_no, slot)?;
@@ -81,35 +81,29 @@ impl Jet4Writer {
     ) -> Result<(), StorageError> {
         let def = self.table_def_cached(tdef_page)?;
         let (page_no, slot) = self.row_location(tdef_page, index)?;
-        let base = self.header.page_offset(page_no)? as usize;
-        let page_size = self.header.page_size;
-        let decoded = DataPage::decode(&self.file[base..base + page_size])?;
+        let page = self.read_page(page_no)?;
+        let decoded = DataPage::decode(&page)?;
         let (start, end, raw) = decoded.records[slot];
         if raw & OVERFLOW != 0 {
             return Err(StorageError::Unsupported {
-                reason: "row lives behind an overflow pointer — updating it is not \
+                reason: "row lives behind an overflow pointer - updating it is not \
                          qualified yet (BACKLOG H40)"
                     .to_owned(),
             });
         }
-        if has_external_long_value(&self.file[base + start..base + end], &def)? {
+        if has_external_long_value(&page[start..end], &def)? {
             return Err(StorageError::Unsupported {
-                reason: "row stores a memo/OLE value in an external LVAL chain — \
+                reason: "row stores a memo/OLE value in an external LVAL chain - \
                          updating it is not qualified yet (BACKLOG H40)"
                     .to_owned(),
             });
         }
         // The index swap needs the pre-update key image; the data page is
         // overwritten below (H70).
-        let old_values = crate::jet::row::decode_row(
-            &self.file[base + start..base + end],
-            &def,
-            &self.file,
-            page_size,
-        )?;
+        let old_values = crate::jet::row::decode_row_pages(&page[start..end], &def, self, false)?;
         let encoded = encode_row(values, &def)?;
         if encoded.len() == end - start {
-            self.file[base + start..base + end].copy_from_slice(&encoded);
+            self.edit_page(page_no)?[start..end].copy_from_slice(&encoded);
             self.replace_index_entries(tdef_page, &def, page_no, slot, &old_values, values)?;
             return Ok(());
         }
@@ -117,7 +111,7 @@ impl Jet4Writer {
         let mut rows: Vec<(Vec<u8>, u16)> = decoded
             .records
             .iter()
-            .map(|&(start, end, raw)| (self.file[base + start..base + end].to_vec(), raw))
+            .map(|&(start, end, raw)| (page[start..end].to_vec(), raw))
             .collect();
         rows[slot].0 = encoded;
         self.repack_data_page(page_no, &rows)?;
@@ -134,7 +128,6 @@ impl Jet4Writer {
         page_no: u32,
         rows: &[(Vec<u8>, u16)],
     ) -> Result<(), StorageError> {
-        let base = self.header.page_offset(page_no)? as usize;
         let page_size = self.header.page_size;
         let floor = 14 + 2 * rows.len();
         let mut end = page_size;
@@ -149,16 +142,16 @@ impl Jet4Writer {
             offsets.push((start as u16) | (raw & (DELETED | OVERFLOW)));
             end = start;
         }
+        let page = self.edit_page(page_no)?;
         let mut cursor = page_size;
         for (bytes, _) in rows {
             cursor -= bytes.len();
-            self.file[base + cursor..base + cursor + bytes.len()].copy_from_slice(bytes);
+            page[cursor..cursor + bytes.len()].copy_from_slice(bytes);
         }
         for (slot, offset) in offsets.iter().enumerate() {
-            self.file[base + 14 + slot * 2..base + 16 + slot * 2]
-                .copy_from_slice(&offset.to_le_bytes());
+            page[14 + slot * 2..16 + slot * 2].copy_from_slice(&offset.to_le_bytes());
         }
-        self.file[base + 2..base + 4].copy_from_slice(&((end - floor) as u16).to_le_bytes());
+        page[2..4].copy_from_slice(&((end - floor) as u16).to_le_bytes());
         Ok(())
     }
 }

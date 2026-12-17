@@ -12,7 +12,6 @@ use std::collections::BTreeSet;
 
 use crate::error::StorageError;
 use crate::jet::catalog::CATALOG_TDEF_PAGE;
-use crate::jet::reader::Jet4TableReader;
 use crate::jet::usage_map::MapRef;
 use crate::jet::writer::Jet4Writer;
 use crate::types::StorageValue;
@@ -36,7 +35,7 @@ impl Jet4Writer {
         // 1. Catalog row of this table (identified by its Id = TDEF page).
         // The writer holds decrypted bytes, so the reader is constructed
         // through the decrypted entry point (no password re-derivation).
-        let reader = Jet4TableReader::from_decrypted(self.file.clone(), None)?;
+        let reader = self.reader_view(None, None)?;
         let catalog = reader.read_table(CATALOG_TDEF_PAGE)?;
         let id_column = catalog
             .schema
@@ -97,9 +96,7 @@ impl Jet4Writer {
         // 5. Overwrite the freed pages so no stale TDEF head or row bytes
         // survive (deterministic, documented Access-observed pattern).
         for page in freed.iter().chain(chain.iter()) {
-            let base = self.header.page_offset(*page)? as usize;
-            let size = self.header.page_size;
-            self.file[base..base + size].fill(0xFF);
+            self.edit_page(*page)?.fill(0xFF);
         }
         self.invalidate_schema_cache();
         Ok(())
@@ -107,7 +104,7 @@ impl Jet4Writer {
 
     /// `next` page of a TDEF chain (`+4` in the page header).
     fn page_next(&self, page: u32) -> Result<u32, StorageError> {
-        let slice = self.header.page_slice(&self.file, page)?;
+        let slice = self.read_page(page)?;
         Ok(u32::from_le_bytes([slice[4], slice[5], slice[6], slice[7]]))
     }
 
@@ -126,7 +123,7 @@ impl Jet4Writer {
         use crate::jet::page::{PAGE_TYPE_INDEX_LEAF, PAGE_TYPE_INTERMEDIATE_INDEX};
         let mut pages = Vec::new();
         for page in 1..self.header.page_count as u32 {
-            let slice = self.header.page_slice(&self.file, page)?;
+            let slice = self.read_page(page)?;
             let is_index_page = matches!(
                 slice[0],
                 PAGE_TYPE_INTERMEDIATE_INDEX | PAGE_TYPE_INDEX_LEAF
@@ -148,7 +145,7 @@ impl Jet4Writer {
             if head == except {
                 continue;
             }
-            let page = self.header.page_slice(&self.file, head)?;
+            let page = self.read_page(head)?;
             for at in [USED_PAGES_AT, FREE_PAGES_AT] {
                 let raw = u32::from_le_bytes([page[at], page[at + 1], page[at + 2], page[at + 3]]);
                 if let Ok((_, map_ref)) = MapRef::split_tdef_u32(raw) {

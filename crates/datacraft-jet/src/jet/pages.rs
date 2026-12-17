@@ -34,6 +34,12 @@ pub(crate) trait PageSource {
     fn header(&self) -> &FileHeader;
     /// One page, decrypted when the source is encrypted.
     fn page(&self, page: u32) -> Result<Rc<[u8]>, StorageError>;
+    /// The flat overlay snapshot behind this source, when it is a writer
+    /// image (phase 159, M186): the next writer reuses it directly instead
+    /// of stacking readers into a chain.
+    fn snapshot_image(&self) -> Option<crate::jet::writer::image::PageImage> {
+        None
+    }
 }
 
 /// Whole-slice adapter for callers that already own the bytes (tests and
@@ -74,12 +80,27 @@ impl PageSource for SlicePages<'_> {
 }
 
 /// Where the page bytes come from.
-#[derive(Debug)]
 enum Source {
     /// A file handle: pages are read on demand.
     File(File),
     /// An in-memory, already decrypted buffer (writer handoff).
     Decrypted(Vec<u8>),
+    /// An already-decrypted page provider (writer overlay snapshot,
+    /// phase 159, M186).
+    Provided(Rc<dyn PageSource>),
+}
+
+impl std::fmt::Debug for Source {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::File(_) => f.write_str("Source::File"),
+            Self::Decrypted(bytes) => f
+                .debug_tuple("Source::Decrypted")
+                .field(&bytes.len())
+                .finish(),
+            Self::Provided(_) => f.write_str("Source::Provided"),
+        }
+    }
 }
 
 /// Bounded, decrypting page cache over a file or a decrypted buffer.
@@ -148,6 +169,22 @@ impl PageStore {
         }
     }
 
+    /// Wraps an already-decrypted page provider (the page-backed writer's
+    /// overlay snapshot); no page is decrypted again.
+    pub(crate) fn from_pages(
+        pages: Rc<dyn PageSource>,
+        header: FileHeader,
+        encryption: Option<PageEncryption>,
+    ) -> Self {
+        Self {
+            header,
+            encryption,
+            source: RefCell::new(Source::Provided(pages)),
+            cache: RefCell::new(vec![None; CACHE_PAGES]),
+            reads: Rc::new(Cell::new(0)),
+        }
+    }
+
     /// Pages actually read from the underlying source so far.
     #[cfg(test)]
     pub(crate) fn reads(&self) -> usize {
@@ -166,6 +203,14 @@ impl PageStore {
         &self.header
     }
 
+    /// The flat overlay snapshot when this store wraps a writer image.
+    pub(crate) fn image_snapshot(&self) -> Option<crate::jet::writer::image::PageImage> {
+        match &*self.source.borrow() {
+            Source::Provided(pages) => pages.snapshot_image(),
+            Source::File(_) | Source::Decrypted(_) => None,
+        }
+    }
+
     pub(crate) fn encryption(&self) -> Option<PageEncryption> {
         self.encryption
     }
@@ -175,7 +220,7 @@ impl PageStore {
     pub(crate) fn materialize(&self) -> Result<Vec<u8>, StorageError> {
         let memory = match &*self.source.borrow() {
             Source::Decrypted(bytes) => Some(bytes.clone()),
-            Source::File(_) => None,
+            Source::File(_) | Source::Provided(_) => None,
         };
         if let Some(bytes) = memory {
             return Ok(bytes);
@@ -201,6 +246,15 @@ impl PageStore {
         {
             return Ok(Rc::clone(bytes));
         }
+        let provided = match &*self.source.borrow() {
+            Source::Provided(pages) => Some(Rc::clone(pages)),
+            Source::File(_) | Source::Decrypted(_) => None,
+        };
+        if let Some(pages) = provided {
+            let bytes = pages.page(page)?;
+            self.cache.borrow_mut()[slot] = Some((page, Rc::clone(&bytes)));
+            return Ok(bytes);
+        }
         let offset = self.header.page_offset(page)?;
         self.reads.set(self.reads.get() + 1);
         let mut buffer = vec![0u8; self.header.page_size];
@@ -225,6 +279,7 @@ impl PageStore {
                 buffer.copy_from_slice(slice);
                 false
             }
+            Source::Provided(_) => unreachable!("handled above"),
         };
         if page == 0 && from_file {
             crypto::decrypt_header_region_only(&mut buffer, &self.header)?;

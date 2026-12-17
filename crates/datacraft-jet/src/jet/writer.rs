@@ -9,6 +9,7 @@
 //! because rows keep their slot indices (`docs/FORMAT-JET.md`
 //! "Usage maps (writer)").
 
+pub(crate) mod image;
 mod map_rows;
 mod state;
 
@@ -22,6 +23,8 @@ use crate::jet::page::{PAGE_TYPE_DATA, PAGE_TYPE_TDEF, page_type};
 use crate::jet::tdef::JetTableDef;
 use crate::jet::usage_map::{MapRef, UsageMap};
 
+use image::PageImage;
+
 /// Phony TDEF page of the usage-map table itself (page 1 owns its own row).
 pub const USAGE_TABLE_ROOT: u32 = 1;
 /// TDEF block offset of the `used_pages` dword (`docs/FORMAT-JET.md`,
@@ -32,7 +35,7 @@ const TDEF_USED_PAGES_AT: usize = 47;
 #[derive(Debug)]
 pub struct Jet4Writer {
     pub(crate) header: FileHeader,
-    pub(crate) file: Vec<u8>,
+    pub(crate) image: PageImage,
     /// Timestamp for new catalog rows (`DateCreate`/`DateUpdate`). Defaults
     /// to the construction time; the deterministic template materializer
     /// pins it (phase 29, step 29.2 — LESSONS #6).
@@ -84,9 +87,10 @@ impl Jet4Writer {
             });
         }
         let map_bitmap_limit = header.page_size.saturating_sub(21);
+        let image = PageImage::from_bytes(file, header.page_size);
         Ok(Self {
             header,
-            file,
+            image,
             catalog_date: crate::jet::encode::now_as_ole_date(),
             defer_indexes: false,
             last_insert: None,
@@ -115,14 +119,21 @@ impl Jet4Writer {
         &self.header
     }
 
-    /// Borrows the raw file bytes.
+    /// Borrows the contiguous file bytes of a full-buffer writer (the
+    /// templates, compact and test construction path). A page-backed
+    /// writer has no contiguous buffer; use `into_file` only on full
+    /// images or `changed_pages` on the port path.
     pub fn file(&self) -> &[u8] {
-        &self.file
+        self.image
+            .full_bytes()
+            .expect("a page-backed writer has no contiguous image")
     }
 
     /// Consumes the writer and returns the written file bytes.
     pub fn into_file(self) -> Vec<u8> {
-        self.file
+        self.image
+            .into_bytes(&self.header)
+            .expect("materialising the writer image")
     }
 
     /// Decodes the global free map (page 1, row 0): bit set = page free or
@@ -147,7 +158,7 @@ impl Jet4Writer {
     /// validates the page as a plausible TDEF chain head.
     fn tdef_used_pages(&self, tdef_page: u32) -> Result<u32, StorageError> {
         self.ensure_plausible_tdef(tdef_page)?;
-        let page = self.header.page_slice(&self.file, tdef_page)?;
+        let page = self.read_page(tdef_page)?;
         let at = 8 + TDEF_USED_PAGES_AT;
         let raw = page.get(at..at + 4).ok_or_else(|| StorageError::Corrupt {
             context: "usage map".into(),
@@ -159,11 +170,9 @@ impl Jet4Writer {
     /// Pages (numbers, ascending) of type `0x01` owned by `tdef_page` — the
     /// reader's scan heuristic, used by tests to cross-check the maps.
     pub fn data_pages_of<'a>(&'a self, tdef_page: u32) -> impl Iterator<Item = u32> + 'a {
-        let file = &self.file;
-        let header = &self.header;
         (1..self.header.page_count as u32).filter(move |&n| {
-            header.page_slice(file, n).is_ok_and(|page| {
-                page_type(page) == PAGE_TYPE_DATA
+            self.read_page(n).is_ok_and(|page| {
+                page_type(&page) == PAGE_TYPE_DATA
                     && u32::from_le_bytes([page[4], page[5], page[6], page[7]]) == tdef_page
             })
         })
@@ -178,10 +187,10 @@ impl Jet4Writer {
         let mut heads: Vec<u32> = Vec::new();
         let mut linked: Vec<u32> = Vec::new();
         for n in 1..self.header.page_count as u32 {
-            let Ok(page) = self.header.page_slice(&self.file, n) else {
+            let Ok(page) = self.read_page(n) else {
                 continue;
             };
-            if page_type(page) != PAGE_TYPE_TDEF {
+            if page_type(&page) != PAGE_TYPE_TDEF {
                 continue;
             }
             heads.push(n);
@@ -199,8 +208,8 @@ impl Jet4Writer {
     /// `tdef_len` at least the 55-byte fixed header. Freed TDEF pages
     /// (re-filled with `ff 00 ff ff …`) fail this precisely.
     pub(crate) fn ensure_plausible_tdef(&self, tdef_page: u32) -> Result<(), StorageError> {
-        let page = self.header.page_slice(&self.file, tdef_page)?;
-        if page_type(page) != PAGE_TYPE_TDEF {
+        let page = self.read_page(tdef_page)?;
+        if page_type(&page) != PAGE_TYPE_TDEF {
             return Err(StorageError::Corrupt {
                 context: "usage map".into(),
                 detail: format!("page {tdef_page} is not a table definition page"),
@@ -246,8 +255,7 @@ impl Jet4Writer {
     /// is [`Jet4Writer::allocate_page`]'s addition (TDEF and usage pages
     /// are globally allocated only).
     pub(crate) fn append_page(&mut self) -> Result<u32, StorageError> {
-        let page_no = self.header.page_count as u32;
-        self.file.resize(self.file.len() + self.header.page_size, 0);
+        let page_no = self.image.append_page(&self.header);
         self.header.page_count += 1;
 
         // Global free map: grow the window when EOF moves past it, then
@@ -270,8 +278,7 @@ impl Jet4Writer {
         // Page 1 shares its space with the usage table's own map rows; the
         // shift limit must leave their bytes and offsets untouched.
         let page_size = self.header.page_size;
-        let base = self.header.page_offset(1)? as usize;
-        let decoded = DataPage::decode(&self.file[base..base + page_size])?;
+        let decoded = DataPage::decode(&self.read_page(1)?)?;
         let others: usize = decoded
             .records
             .iter()
@@ -316,12 +323,9 @@ impl Jet4Writer {
             if remaining < capacity {
                 return Ok((page, base + 8 + remaining));
             }
-            let next = u32::from_le_bytes([
-                self.file[base + 4],
-                self.file[base + 5],
-                self.file[base + 6],
-                self.file[base + 7],
-            ]);
+            let page_bytes = self.read_page(page)?;
+            let next =
+                u32::from_le_bytes([page_bytes[4], page_bytes[5], page_bytes[6], page_bytes[7]]);
             if next == 0 {
                 return Err(StorageError::Corrupt {
                     context: "table definition".into(),
@@ -343,16 +347,18 @@ impl Jet4Writer {
         bytes: &[u8],
     ) -> Result<(), StorageError> {
         for (i, byte) in bytes.iter().enumerate() {
-            let (_, pos) = self.tdef_block_location(tdef_page, at + i)?;
-            self.file[pos] = *byte;
+            let (page, pos) = self.tdef_block_location(tdef_page, at + i)?;
+            let base = self.header.page_offset(page)? as usize;
+            self.edit_page(page)?[pos - base] = *byte;
         }
         Ok(())
     }
 
     /// Reads one TDEF-block byte, following the page chain.
     pub(crate) fn read_tdef_block(&self, tdef_page: u32, at: usize) -> Result<u8, StorageError> {
-        let (_, pos) = self.tdef_block_location(tdef_page, at)?;
-        Ok(self.file[pos])
+        let (page, pos) = self.tdef_block_location(tdef_page, at)?;
+        let base = self.header.page_offset(page)? as usize;
+        Ok(self.read_page(page)?[pos - base])
     }
 
     /// Appends one map row to a usage data page and returns its slot.
@@ -363,10 +369,8 @@ impl Jet4Writer {
         page_no: u32,
         map: &UsageMap,
     ) -> Result<u8, StorageError> {
-        let base = self.header.page_offset(page_no)? as usize;
-        let page_size = self.header.page_size;
-        let page = &self.file[base..base + page_size];
-        let decoded = DataPage::decode(page)?;
+        let page = self.read_page(page_no)?;
+        let decoded = DataPage::decode(&page)?;
         let mut rows: Vec<Vec<u8>> = Vec::with_capacity(decoded.records.len() + 1);
         for &(start, end, _) in &decoded.records {
             let bytes = page.get(start..end).ok_or_else(|| StorageError::Corrupt {
@@ -394,8 +398,8 @@ impl Jet4Writer {
     /// Packs `rows` back-to-front into the usage data page `page_no`,
     /// recomputing offsets, the row count and the free-space field.
     fn repack_map_page(&mut self, page_no: u32, rows: &[Vec<u8>]) -> Result<(), StorageError> {
-        let base = self.header.page_offset(page_no)? as usize;
         let page_size = self.header.page_size;
+        let page = self.edit_page(page_no)?;
         let mut end = page_size;
         let mut offsets: Vec<u16> = Vec::with_capacity(rows.len());
         for bytes in rows {
@@ -409,15 +413,15 @@ impl Jet4Writer {
                     ),
                 });
             }
-            self.file[base + start..base + start + bytes.len()].copy_from_slice(bytes);
+            page[start..start + bytes.len()].copy_from_slice(bytes);
             offsets.push(start as u16);
             end = start;
         }
         let free = end - (14 + 2 * rows.len());
-        self.file[base + 2..base + 4].copy_from_slice(&(free as u16).to_le_bytes());
-        self.file[base + 12..base + 14].copy_from_slice(&(rows.len() as u16).to_le_bytes());
+        page[2..4].copy_from_slice(&(free as u16).to_le_bytes());
+        page[12..14].copy_from_slice(&(rows.len() as u16).to_le_bytes());
         for (i, offset) in offsets.iter().enumerate() {
-            self.file[base + 14 + i * 2..base + 16 + i * 2].copy_from_slice(&offset.to_le_bytes());
+            page[14 + i * 2..16 + i * 2].copy_from_slice(&offset.to_le_bytes());
         }
         Ok(())
     }
@@ -431,10 +435,8 @@ impl Jet4Writer {
         map_ref: MapRef,
         map: &UsageMap,
     ) -> Result<(), StorageError> {
-        let base = self.header.page_offset(map_ref.page)? as usize;
-        let page_size = self.header.page_size;
-        let page = &self.file[base..base + page_size];
-        let decoded = DataPage::decode(page)?;
+        let page = self.read_page(map_ref.page)?;
+        let decoded = DataPage::decode(&page)?;
         let mut rows: Vec<Vec<u8>> = Vec::with_capacity(decoded.records.len());
         for &(start, end, _) in &decoded.records {
             let bytes = page.get(start..end).ok_or_else(|| StorageError::Corrupt {

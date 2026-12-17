@@ -68,7 +68,7 @@ pub(crate) fn change_password(
     crate::jet::crypto::encrypt_file(&mut disk, &header, encryption.as_ref()).map_err(map_write)?;
     write_replacing(&path, &disk)?;
     let reader = Jet4TableReader::from_decrypted(decrypted, encryption).map_err(map_open)?;
-    port.reader = Some(reader);
+    port.reader = Some(std::rc::Rc::new(reader));
     Ok(())
 }
 

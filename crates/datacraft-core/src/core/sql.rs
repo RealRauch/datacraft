@@ -28,14 +28,18 @@ impl Core {
         self.run_sql_shadow(sql)
     }
 
-    /// The shadow path: materialize the loaded tables and file-owned views
-    /// into a throwaway database (step 13.3, H37).
+    /// The shadow path: stream the referenced tables and file-owned views
+    /// window by window into the throwaway shadow engine (step 13.3, H37;
+    /// phase 158, M185).
     #[cfg(feature = "sql-engine")]
     fn run_sql_shadow(&self, sql: &str) -> Result<crate::sql_types::SqlResult, String> {
         let Some(db) = &self.state.database else {
             return Err("no database is open".to_owned());
         };
-        let mut sources = Vec::with_capacity(db.tables.len() + db.native_views.len());
+        let mut owned: Vec<(
+            crate::schema::TableDef,
+            crate::core::row_windows::PortWindows<'_>,
+        )> = Vec::with_capacity(db.tables.len() + db.native_views.len());
         let where_clause = crate::core::index_narrow::where_equality(sql);
         // Only referenced tables are materialized (phase 151, L86): the
         // conservative substring test keeps a table whose name appears in a
@@ -64,42 +68,28 @@ impl Core {
                     }
                 }
                 // No simple equality or range clause: the table is read
-                // whole (a reader error propagates, never a silent scan — M170).
+                // windowed (a reader error propagates, never a silent scan — M170).
                 None => None,
             };
-            let rows = match narrowed {
-                Some(rows) => rows,
-                None => self
-                    .port
-                    .read_rows(
-                        &table.name,
-                        crate::port::RowRange {
-                            start: 0,
-                            len: usize::MAX,
-                        },
-                    )
-                    .map_err(|e| format!("materializing {:?} failed: {e}", table.name))?,
+            let windows = match narrowed {
+                Some(rows) => {
+                    crate::core::row_windows::PortWindows::narrowed(self, table.name.clone(), rows)
+                }
+                None => crate::core::row_windows::PortWindows::new(self, table.name.clone()),
             };
-            sources.push((table.clone(), rows));
+            owned.push((table.clone(), windows));
         }
-        // File-owned views materialize as read-only sources (M90): the SQL
+        // File-owned views stream as read-only sources (M90): the SQL
         // window sees them like tables without touching the design layer.
         for view in &db.native_views {
-            let rows = self
-                .port
-                .read_rows(
-                    &view.name,
-                    crate::port::RowRange {
-                        start: 0,
-                        len: usize::MAX,
-                    },
-                )
-                .map_err(|e| format!("materializing view {:?} failed: {e}", view.name))?;
-            sources.push((
-                crate::schema::TableDef::new(&view.name, view.fields.clone()),
-                rows,
-            ));
+            let definition = crate::schema::TableDef::new(&view.name, view.fields.clone());
+            let windows = crate::core::row_windows::PortWindows::new(self, view.name.clone());
+            owned.push((definition, windows));
         }
+        let sources: Vec<crate::sql_types::Source<'_>> = owned
+            .iter()
+            .map(|(definition, windows)| crate::sql_types::Source::new(definition, windows))
+            .collect();
         crate::sql_engine::run_sql(sql, &sources)
     }
 

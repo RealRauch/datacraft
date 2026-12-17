@@ -50,6 +50,11 @@ pub enum EngineError {
         /// Concrete reason.
         detail: String,
     },
+    /// Reading a window from the source failed (phase 158, M185).
+    SourceRead {
+        /// Concrete, locatable detail.
+        detail: String,
+    },
 }
 
 impl std::fmt::Display for EngineError {
@@ -69,27 +74,31 @@ impl std::fmt::Display for EngineError {
                 criteria,
                 detail,
             } => write!(f, "criteria {criteria:?} on {field:?}: {detail}"),
+            Self::SourceRead { detail } => write!(f, "reading the query source failed: {detail}"),
         }
     }
 }
 
 impl std::error::Error for EngineError {}
 
-/// Executes a query over the source table's rows.
+/// Executes a query over the source table's complete rows (small callers
+/// and tests).
 pub fn run_query(
     def: &QueryDef,
     source: &TableDef,
     rows: &[Vec<FieldValue>],
 ) -> Result<QueryResult, EngineError> {
+    run_query_windows(def, source, &crate::window_source::SliceRows(rows))
+}
+
+/// Executes a query over a windowed source (phase 158, M185): only the
+/// matching rows are kept, read one bounded window at a time.
+pub fn run_query_windows(
+    def: &QueryDef,
+    source: &TableDef,
+    windows: &dyn crate::window_source::WindowRows,
+) -> Result<QueryResult, EngineError> {
     let predicates = parse_predicates(def, source)?;
-    let filtered: Vec<&Vec<FieldValue>> = rows
-        .iter()
-        .filter(|row| {
-            predicates
-                .iter()
-                .all(|(index, ors)| ors.iter().any(|p| p.matches(&row[*index])))
-        })
-        .collect();
 
     // By-name projection (step 42.3, L22): shown names resolve through
     // the source whitelist and must be unique (case-insensitive), so a
@@ -116,10 +125,24 @@ pub fn run_query(
         .map(|name| resolve_column(source, name))
         .collect::<Result<Vec<_>, _>>()?;
     let columns: Vec<String> = shown.iter().map(|(_, name)| name.clone()).collect();
+    let keys = sort_keys(def, source)?;
+
+    let mut filtered: Vec<Vec<FieldValue>> = Vec::new();
+    crate::window_source::for_each_window(windows, |_, rows| {
+        for row in rows {
+            if predicates
+                .iter()
+                .all(|(index, ors)| ors.iter().any(|p| p.matches(&row[*index])))
+            {
+                filtered.push(row);
+            }
+        }
+        Ok(())
+    })
+    .map_err(|detail| EngineError::SourceRead { detail })?;
 
     // Sort on the FULL rows (hidden sort keys are legal), then project.
-    let mut filtered = filtered;
-    sort_rows(def, source, &mut filtered)?;
+    sort_rows(&keys, &mut filtered);
 
     let result_rows: Vec<Vec<FieldValue>> = filtered
         .iter()
@@ -177,15 +200,10 @@ fn parse_predicates(
         .collect()
 }
 
-/// Parses one criteria string: optional operator prefix, then a typed
-/// rows (sort keys may be hidden columns).
-fn sort_rows(
-    def: &QueryDef,
-    source: &TableDef,
-    rows: &mut [&Vec<FieldValue>],
-) -> Result<(), EngineError> {
-    let keys: Vec<(usize, bool)> = def
-        .fields
+/// Resolves the sort keys through the schema whitelist (hidden sort keys
+/// may name columns the grid does not show).
+fn sort_keys(def: &QueryDef, source: &TableDef) -> Result<Vec<(usize, bool)>, EngineError> {
+    def.fields
         .iter()
         .filter(|f| f.sort != SortOrder::None)
         .map(|f| {
@@ -199,12 +217,16 @@ fn sort_rows(
                 })?;
             Ok((index, f.sort == SortOrder::Descending))
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect()
+}
+
+/// Sorts matched rows on their full images (the caller projects after).
+fn sort_rows(keys: &[(usize, bool)], rows: &mut [Vec<FieldValue>]) {
     if keys.is_empty() {
-        return Ok(());
+        return;
     }
     rows.sort_by(|a, b| {
-        for (index, descending) in &keys {
+        for (index, descending) in keys {
             let ordering = compare(&a[*index], &b[*index]).unwrap_or(std::cmp::Ordering::Equal);
             let ordering = if *descending {
                 ordering.reverse()
@@ -217,7 +239,6 @@ fn sort_rows(
         }
         std::cmp::Ordering::Equal
     });
-    Ok(())
 }
 
 #[cfg(test)]

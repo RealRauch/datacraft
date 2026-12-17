@@ -23,11 +23,12 @@ pure-Rust reimplementation of the classic Microsoft Access workflow.
 
 ## Features
 
-- `sql-engine` (default: **off**) — the shadow SQL engine (one
-  SELECT/WITH over materialized sources) built on a throwaway in-memory
-  SQLite database. This is the only C-backed surface of the query layer:
-  a default-feature build never pulls rusqlite. `datacraft-core` forwards
-  its own `sql-engine` switch to this feature.
+- `sql-engine` (default: **off**) - the shadow SQL engine (one
+  SELECT/WITH over windowed sources) built on a throwaway temp-file SQLite
+  database with a bounded cache, removed on every outcome. This is the only
+  C-backed surface of the query layer: a default-feature build never pulls
+  rusqlite. `datacraft-core` forwards its own `sql-engine` switch to this
+  feature.
 
 ## Status
 

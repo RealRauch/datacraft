@@ -13,7 +13,6 @@ use datacraft_core::port::SchemaChange;
 use crate::error::StorageError;
 use crate::jet::encode::{build_table_def, encode_tdef};
 use crate::jet::index::{self, JetIndex};
-use crate::jet::reader::Jet4TableReader;
 use crate::jet::tdef::{JetColumn, JetTableDef, flags};
 use crate::jet::writer::Jet4Writer;
 use crate::port_write;
@@ -37,9 +36,9 @@ impl Jet4Writer {
         tdef_page: u32,
         change: &SchemaChange,
     ) -> Result<(), StorageError> {
-        let mut trial = Jet4Writer::new(self.file.clone())?;
+        let mut trial = self.trial_clone();
         trial.alter_table_in_place(tdef_page, change)?;
-        self.file = trial.file;
+        self.image = trial.image;
         self.header = trial.header;
         self.invalidate_schema_cache();
         Ok(())
@@ -51,8 +50,8 @@ impl Jet4Writer {
         change: &SchemaChange,
     ) -> Result<(), StorageError> {
         self.ensure_plausible_tdef(tdef_page)?;
-        let old = JetTableDef::decode(&self.file, tdef_page)?;
-        let reader = Jet4TableReader::from_decrypted(self.file.clone(), None)?;
+        let old = JetTableDef::decode_pages(self, tdef_page)?;
+        let reader = self.reader_view(None, None)?;
         let old_rows = reader.read_table(tdef_page)?.rows;
         let mut columns = old.columns.clone();
         let mut indexes = old.indexes.clone();
@@ -278,7 +277,6 @@ impl Jet4Writer {
         updated.real_index_count = real_index_count;
         updated.indexes = indexes;
         let block = encode_tdef(&updated);
-        let base = self.header.page_offset(tdef_page)? as usize;
         let page_size = self.header.page_size;
         if block.len() + 8 > page_size {
             return Err(StorageError::Unsupported {
@@ -289,11 +287,12 @@ impl Jet4Writer {
                 ),
             });
         }
-        self.file[base + 8..base + 8 + block.len()].copy_from_slice(&block);
+        let page = self.edit_page(tdef_page)?;
+        page[8..8 + block.len()].copy_from_slice(&block);
         // Clear the stale tail (the decoder is length-driven; the fill keeps
         // freed descriptor bytes from reading as garbage).
-        let tail = base + 8 + block.len()..base + page_size;
-        self.file[tail].fill(0x00);
+        let tail = 8 + block.len()..page_size;
+        page[tail].fill(0x00);
 
         if !matches!(row_change, RowChange::Identity) {
             for (index, row) in old_rows.iter().enumerate() {

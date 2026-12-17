@@ -241,7 +241,7 @@ mod tree_guards {
         };
         let encoded = encode_leaf(&leaf, page_size).expect("encode");
         let base = writer.header.page_offset(index.root_page).expect("offset") as usize;
-        writer.file[base..base + page_size].copy_from_slice(&encoded);
+        writer.file_mut()[base..base + page_size].copy_from_slice(&encoded);
         writer
     }
 
@@ -277,7 +277,7 @@ mod tree_guards {
         page[0] = 0x03;
         page[4..8].copy_from_slice(&CATALOG.to_le_bytes());
         page[2..4].copy_from_slice(&((page_size as u16) - 0x1E0_u16).to_le_bytes());
-        writer.file[base..base + page_size].copy_from_slice(&page);
+        writer.file_mut()[base..base + page_size].copy_from_slice(&page);
         let error = writer
             .edit_index_leaf(CATALOG, index, None, |_| Ok(()))
             .expect_err("interior needs a key");
@@ -304,7 +304,7 @@ mod tree_guards {
         let end = entry.len();
         page[2..4].copy_from_slice(&((page_size as u16) - (0x1E0_u16 + end as u16)).to_le_bytes());
         page[0x1B + end / 8] |= 1 << (end % 8);
-        writer.file[base..base + page_size].copy_from_slice(&page);
+        writer.file_mut()[base..base + page_size].copy_from_slice(&page);
         let error = writer
             .edit_index_leaf(CATALOG, index, Some(&[0x7F, 0x80]), |_| Ok(()))
             .expect_err("the child is beyond the file");

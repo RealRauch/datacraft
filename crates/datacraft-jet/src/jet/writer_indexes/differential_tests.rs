@@ -46,10 +46,10 @@ fn a_split_refuses_an_undividable_leaf() {
         }],
     };
     let interior_encoded = index_pages::encode_interior(&interior, page_size).expect("encode");
-    writer.file[root_base..root_base + page_size].copy_from_slice(&interior_encoded);
+    writer.file_mut()[root_base..root_base + page_size].copy_from_slice(&interior_encoded);
     let leaf_base = writer.header.page_offset(leaf_page).expect("offset") as usize;
     let leaf_encoded = encode_leaf(&leaf, page_size).expect("encode");
-    writer.file[leaf_base..leaf_base + page_size].copy_from_slice(&leaf_encoded);
+    writer.file_mut()[leaf_base..leaf_base + page_size].copy_from_slice(&leaf_encoded);
     let error = writer
         .split_leaf_under_interior(
             CATALOG,
@@ -84,7 +84,7 @@ fn a_fresh_index_owns_no_usage_row() {
     let block = def.index_section_at + ordinal * crate::jet::index::REAL_INDEX_BLOCK;
     for at in [block + 34, block + 35, block + 36] {
         let (_, pos) = writer.tdef_block_location(CATALOG, at).expect("location");
-        writer.file[pos] = 0;
+        writer.file_mut()[pos] = 0;
     }
     assert!(
         writer
@@ -101,7 +101,7 @@ fn a_fresh_index_owns_no_usage_row() {
         .expect("offset") as usize;
     let page_size = writer.header.page_size;
     let before =
-        crate::jet::data_page::DataPage::decode(&writer.file[usage_base..usage_base + page_size])
+        crate::jet::data_page::DataPage::decode(&writer.file()[usage_base..usage_base + page_size])
             .expect("decode")
             .records
             .len();
@@ -130,7 +130,7 @@ fn a_stale_usage_pointer_answers_none() {
     // behaves the same): the read answers None, never an error.
     let usage = MapRef { page: 6, row: 0 };
     let base = writer.header.page_offset(usage.page).expect("offset") as usize;
-    writer.file[base] = 0x02; // was a data page
+    writer.file_mut()[base] = 0x02; // was a data page
     let ordinal = 0;
     assert!(
         writer
@@ -150,10 +150,10 @@ fn tdef_block_bytes_follow_the_page_chain() {
     let capacity = writer.header.page_size - 8;
     let continuation = writer.append_page().expect("append");
     let base = writer.header.page_offset(CATALOG).expect("offset") as usize;
-    writer.file[base + 4..base + 8].copy_from_slice(&continuation.to_le_bytes());
+    writer.file_mut()[base + 4..base + 8].copy_from_slice(&continuation.to_le_bytes());
     let cont_base = writer.header.page_offset(continuation).expect("offset") as usize;
-    writer.file[cont_base] = crate::jet::page::PAGE_TYPE_TDEF;
-    writer.file[cont_base + 1] = 0x01;
+    writer.file_mut()[cont_base] = crate::jet::page::PAGE_TYPE_TDEF;
+    writer.file_mut()[cont_base + 1] = 0x01;
 
     // The first byte past the first page's capacity resolves onto the
     // continuation page.
@@ -163,8 +163,8 @@ fn tdef_block_bytes_follow_the_page_chain() {
     writer
         .write_tdef_block(CATALOG, at, &[0xAB, 0xCD])
         .expect("write");
-    assert_eq!(writer.file[pos], 0xAB);
-    assert_eq!(writer.file[pos + 1], 0xCD);
+    assert_eq!(writer.file()[pos], 0xAB);
+    assert_eq!(writer.file()[pos + 1], 0xCD);
     assert_eq!(
         writer.read_tdef_block(CATALOG, at).expect("read"),
         0xAB,
@@ -200,7 +200,7 @@ fn appending_a_map_row_extends_the_usage_page() {
         .expect("offset") as usize;
     let page_size = writer.header.page_size;
     let before =
-        crate::jet::data_page::DataPage::decode(&writer.file[usage_base..usage_base + page_size])
+        crate::jet::data_page::DataPage::decode(&writer.file()[usage_base..usage_base + page_size])
             .expect("decode")
             .records
             .len();
@@ -219,7 +219,7 @@ fn appending_a_map_row_extends_the_usage_page() {
         .page_offset(table_map_ref.page)
         .expect("offset") as usize;
     let page_size = writer.header.page_size;
-    let page = &writer.file[base..base + page_size];
+    let page = &writer.file()[base..base + page_size];
     let decoded = crate::jet::data_page::DataPage::decode(page).expect("decodes");
     assert_eq!(
         decoded.records.len(),

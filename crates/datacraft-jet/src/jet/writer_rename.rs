@@ -8,7 +8,6 @@
 
 use crate::error::StorageError;
 use crate::jet::catalog::{CATALOG_TDEF_PAGE, OBJECT_TYPE_TABLE};
-use crate::jet::reader::Jet4TableReader;
 use crate::jet::tdef::JetTableDef;
 use crate::jet::writer::Jet4Writer;
 use crate::types::StorageValue;
@@ -23,8 +22,8 @@ impl Jet4Writer {
 
     /// Rewrites the `Name` cell of the user-table catalog row.
     fn rename_catalog_entry(&mut self, old: &str, new_name: &str) -> Result<(), StorageError> {
-        let reader = Jet4TableReader::from_decrypted(self.file.clone(), None)?;
-        let definition = JetTableDef::decode(&self.file, CATALOG_TDEF_PAGE)?;
+        let reader = self.reader_view(None, None)?;
+        let definition = JetTableDef::decode_pages(self, CATALOG_TDEF_PAGE)?;
         let name_index = catalog_column(&definition, "Name")?;
         let type_index = catalog_column(&definition, "Type")?;
         let table = reader.read_table(CATALOG_TDEF_PAGE)?;
@@ -57,8 +56,8 @@ impl Jet4Writer {
         let Some(page) = self.relationship_page()? else {
             return Ok(());
         };
-        let reader = Jet4TableReader::from_decrypted(self.file.clone(), None)?;
-        let definition = JetTableDef::decode(&self.file, page)?;
+        let reader = self.reader_view(None, None)?;
+        let definition = JetTableDef::decode_pages(self, page)?;
         let object_index = catalog_column(&definition, "szObject")?;
         let referenced_index = catalog_column(&definition, "szReferencedObject")?;
         let rows = reader.read_table(page)?.rows;
@@ -82,7 +81,7 @@ impl Jet4Writer {
 
     /// TDEF page of `MSysRelationships`, when the catalog carries it.
     fn relationship_page(&self) -> Result<Option<u32>, StorageError> {
-        let reader = Jet4TableReader::from_decrypted(self.file.clone(), None)?;
+        let reader = self.reader_view(None, None)?;
         Ok(reader
             .catalog()?
             .into_iter()

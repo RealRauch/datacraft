@@ -213,7 +213,7 @@ impl Jet4Writer {
         &mut self,
         tdef_page: u32,
     ) -> Result<(), StorageError> {
-        let def = JetTableDef::decode(&self.file, tdef_page)?;
+        let def = JetTableDef::decode_pages(self, tdef_page)?;
         let indexes = index_pages::physical_indexes(&def)?;
         if indexes.is_empty() {
             return Ok(());
@@ -236,8 +236,7 @@ impl Jet4Writer {
                 page_size,
             )?;
             let leaf_page = self.append_page()?;
-            let base = self.header.page_offset(leaf_page)? as usize;
-            self.file[base..base + page_size].copy_from_slice(&leaf);
+            self.edit_page(leaf_page)?[..page_size].copy_from_slice(&leaf);
             // The physical block's root-page dword (ROOT_AT within the
             // block, addressed through the page chain — a wide
             // definition's section lives on continuation pages) and the
@@ -252,7 +251,9 @@ impl Jet4Writer {
             self.mark_index_page(tdef_page, ordinal, leaf_page)?;
             let stats_at =
                 section_at - def.index_section_at + index_pages::stats_field_at() + 12 * ordinal;
-            self.file[stats_at..stats_at + 4].copy_from_slice(&0u32.to_le_bytes());
+            let page_base = self.header.page_offset(tdef_page)? as usize;
+            let at = stats_at - page_base;
+            self.edit_page(tdef_page)?[at..at + 4].copy_from_slice(&0u32.to_le_bytes());
         }
         Ok(())
     }
@@ -267,7 +268,7 @@ impl Jet4Writer {
         tdef_page: u32,
         ordinal: usize,
     ) -> Result<Option<MapRef>, StorageError> {
-        let def = JetTableDef::decode(&self.file, tdef_page)?;
+        let def = JetTableDef::decode_pages(self, tdef_page)?;
         // The block bytes are addressed through the page chain — a wide
         // definition's section lives on continuation pages.
         let block = def.index_section_at + ordinal * crate::jet::index::REAL_INDEX_BLOCK;
@@ -293,7 +294,7 @@ impl Jet4Writer {
     /// The ordinal of the physical index whose root page is `root_page`
     /// (the map-row bookkeeping addresses indexes by position).
     fn ordinal_by_root(&self, tdef_page: u32, root_page: u32) -> Result<usize, StorageError> {
-        let def = JetTableDef::decode(&self.file, tdef_page)?;
+        let def = JetTableDef::decode_pages(self, tdef_page)?;
         index_pages::physical_indexes(&def)?
             .iter()
             .position(|index| index.root_page == root_page)
@@ -335,7 +336,7 @@ impl Jet4Writer {
                 && self.map_page_is_shared(map_ref)?
             {
                 let fresh = self.relocate_map_row(&used)?;
-                let def = JetTableDef::decode(&self.file, tdef_page)?;
+                let def = JetTableDef::decode_pages(self, tdef_page)?;
                 let block = def.index_section_at + ordinal * crate::jet::index::REAL_INDEX_BLOCK;
                 let raw = fresh.pack();
                 self.write_tdef_block(
@@ -362,7 +363,7 @@ impl Jet4Writer {
             page: table_map_ref.page,
             row: self.append_map_row(table_map_ref.page, &fresh)?,
         };
-        let def = JetTableDef::decode(&self.file, tdef_page)?;
+        let def = JetTableDef::decode_pages(self, tdef_page)?;
         let block = def.index_section_at + ordinal * crate::jet::index::REAL_INDEX_BLOCK;
         let raw = map_ref.pack();
         self.write_tdef_block(
@@ -384,7 +385,7 @@ impl Jet4Writer {
         tdef_page: u32,
         old: &JetTableDef,
     ) -> Result<(), StorageError> {
-        let def = JetTableDef::decode(&self.file, tdef_page)?;
+        let def = JetTableDef::decode_pages(self, tdef_page)?;
         let indexes = index_pages::physical_indexes(&def)?;
         let old_roots: Vec<(Vec<u16>, u32)> = index_pages::physical_indexes(old)?
             .into_iter()
@@ -428,9 +429,8 @@ impl Jet4Writer {
         def: &JetTableDef,
     ) -> Result<Vec<crate::types::StorageValue>, StorageError> {
         use crate::jet::data_page::DataPage;
-        let base = self.header.page_offset(page_no)? as usize;
-        let page_size = self.header.page_size;
-        let decoded = DataPage::decode(&self.file[base..base + page_size])?;
+        let page = self.read_page(page_no)?;
+        let decoded = DataPage::decode(&page)?;
         let (start, end, _raw) =
             decoded
                 .records
@@ -439,8 +439,8 @@ impl Jet4Writer {
                     context: "index maintenance".into(),
                     detail: format!("page {page_no} has no slot {slot}"),
                 })?;
-        let bytes = &self.file[base + start..base + end];
-        crate::jet::row::decode_row(bytes, def, &self.file, self.header.page_size)
+        let bytes = &page[*start..*end];
+        crate::jet::row::decode_row_pages(bytes, def, self, false)
     }
 
     // The tree-walk maintenance (descend, split, sweep) lives in the

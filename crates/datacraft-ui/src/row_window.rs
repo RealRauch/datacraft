@@ -92,15 +92,31 @@ impl App {
         }
     }
 
-    /// Drops the window cache and reads the whole table — the documented
-    /// upgrade for filters, sorts, find/replace and staged edits.
+    /// Drops the window cache and assembles the whole table from bounded
+    /// windows — the documented upgrade for filters, sorts, find/replace
+    /// and staged edits (phase 158, M185: no `0..usize::MAX` read).
     pub(crate) fn load_all_rows(&mut self, tab_id: TabId, table: &str) {
         if self.datasheet.row_windows.remove(&tab_id).is_none() {
             return;
         }
-        if let Ok(rows) = self.core.read_row_window(table, 0, usize::MAX) {
-            self.datasheet.rows.insert(tab_id, rows);
+        let mut rows = Vec::new();
+        let mut start = 0usize;
+        loop {
+            let window = match self.core.read_row_window(table, start, WINDOW_ROWS) {
+                Ok(window) => window,
+                Err(_) => return,
+            };
+            if window.is_empty() {
+                break;
+            }
+            let count = window.len();
+            rows.extend(window);
+            start = start.saturating_add(count);
+            if count < WINDOW_ROWS {
+                break;
+            }
         }
+        self.datasheet.rows.insert(tab_id, rows);
     }
 }
 

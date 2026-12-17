@@ -49,7 +49,7 @@ impl Jet4Writer {
         tdef_page: u32,
     ) -> Result<(super::usage_map::MapRef, UsageMap), StorageError> {
         self.ensure_plausible_tdef(tdef_page)?;
-        let page = self.header.page_slice(&self.file, tdef_page)?;
+        let page = self.read_page(tdef_page)?;
         let at = 8 + 51; // TDEF block offset of free_pages
         let raw = page.get(at..at + 4).ok_or_else(|| StorageError::Corrupt {
             context: "usage map".into(),
@@ -143,7 +143,7 @@ impl Jet4Writer {
                 owner
             }
         });
-        let catalog_def = JetTableDef::decode(&self.file, CATALOG_TDEF)?;
+        let catalog_def = JetTableDef::decode_pages(self, CATALOG_TDEF)?;
         let values = Self::catalog_row(
             &catalog_def,
             tdef_page,
@@ -262,10 +262,10 @@ impl Jet4Writer {
     /// table is sorted by descending offset — the physically lowest row is
     /// the table's LAST entry.
     fn page_has_room(&self, page_no: u32, row_len: usize) -> bool {
-        let Ok(page) = self.header.page_slice(&self.file, page_no) else {
+        let Ok(page) = self.read_page(page_no) else {
             return false;
         };
-        let Ok(decoded) = DataPage::decode(page) else {
+        let Ok(decoded) = DataPage::decode(&page) else {
             return false;
         };
         // The row pointer is (page:24, row:8) — a data page holds at most
@@ -293,9 +293,9 @@ impl Jet4Writer {
     /// table (which is sorted by descending offset). Returns the row slot
     /// index the row occupies on the page.
     fn append_row_to_page(&mut self, page_no: u32, row: &[u8]) -> Result<usize, StorageError> {
-        let base = self.header.page_offset(page_no)? as usize;
         let page_size = self.header.page_size;
-        let decoded = DataPage::decode(&self.file[base..base + page_size])?;
+        let page = self.read_page(page_no)?;
+        let decoded = DataPage::decode(&page)?;
         let count = decoded.records.len();
         let lowest = decoded.records.last().map_or(page_size, |r| r.0);
         let floor = 14 + 2 * (count + 1);
@@ -306,12 +306,12 @@ impl Jet4Writer {
                 detail: format!("page {page_no} cannot hold {} more bytes", row.len()),
             });
         }
-        self.file[base + start..base + start + row.len()].copy_from_slice(row);
-        self.file[base + 14 + count * 2..base + 16 + count * 2]
-            .copy_from_slice(&(start as u16).to_le_bytes());
-        self.file[base + 12..base + 14].copy_from_slice(&((count + 1) as u16).to_le_bytes());
+        let page = self.edit_page(page_no)?;
+        page[start..start + row.len()].copy_from_slice(row);
+        page[14 + count * 2..16 + count * 2].copy_from_slice(&(start as u16).to_le_bytes());
+        page[12..14].copy_from_slice(&((count + 1) as u16).to_le_bytes());
         let free = start - floor;
-        self.file[base + 2..base + 4].copy_from_slice(&(free as u16).to_le_bytes());
+        page[2..4].copy_from_slice(&(free as u16).to_le_bytes());
         Ok(count)
     }
 
@@ -325,16 +325,11 @@ impl Jet4Writer {
     /// semantics follow the 2026-11-07 DAO observation — the engine reads
     /// the dword as "last assigned" and takes seed + 1).
     fn bump_autonumber(&mut self, tdef_page: u32) -> Result<(), StorageError> {
-        let base = self.header.page_offset(tdef_page)? as usize;
-        let at = base + 8 + 12;
-        let current = u32::from_le_bytes([
-            self.file[at],
-            self.file[at + 1],
-            self.file[at + 2],
-            self.file[at + 3],
-        ]);
+        let at = 8 + 12;
+        let page = self.read_page(tdef_page)?;
+        let current = u32::from_le_bytes([page[at], page[at + 1], page[at + 2], page[at + 3]]);
         let next = current.saturating_add(1);
-        self.file[at..at + 4].copy_from_slice(&next.to_le_bytes());
+        self.edit_page(tdef_page)?[at..at + 4].copy_from_slice(&next.to_le_bytes());
         if let Some(def) = self.tdef_cache.borrow_mut().get_mut(&tdef_page) {
             def.autonumber = next;
         }
@@ -348,16 +343,11 @@ impl Jet4Writer {
         let Ok(candidate) = u32::try_from(value) else {
             return Ok(()); // a non-positive id never advances the seed
         };
-        let base = self.header.page_offset(tdef_page)? as usize;
-        let at = base + 8 + 12;
-        let current = u32::from_le_bytes([
-            self.file[at],
-            self.file[at + 1],
-            self.file[at + 2],
-            self.file[at + 3],
-        ]);
+        let at = 8 + 12;
+        let page = self.read_page(tdef_page)?;
+        let current = u32::from_le_bytes([page[at], page[at + 1], page[at + 2], page[at + 3]]);
         if candidate > current {
-            self.file[at..at + 4].copy_from_slice(&candidate.to_le_bytes());
+            self.edit_page(tdef_page)?[at..at + 4].copy_from_slice(&candidate.to_le_bytes());
             if let Some(def) = self.tdef_cache.borrow_mut().get_mut(&tdef_page) {
                 def.autonumber = candidate;
             }
@@ -372,20 +362,15 @@ impl Jet4Writer {
         tdef_page: u32,
         delta: i64,
     ) -> Result<(), StorageError> {
-        let base = self.header.page_offset(tdef_page)? as usize;
-        let at = base + 8 + 8; // page header + block offset of num_rows
-        let rows = u32::from_le_bytes([
-            self.file[at],
-            self.file[at + 1],
-            self.file[at + 2],
-            self.file[at + 3],
-        ]);
+        let at = 8 + 8; // page header + block offset of num_rows
+        let page = self.read_page(tdef_page)?;
+        let rows = u32::from_le_bytes([page[at], page[at + 1], page[at + 2], page[at + 3]]);
         let updated = if delta >= 0 {
             rows.saturating_add(delta as u32)
         } else {
             rows.saturating_sub(delta.unsigned_abs() as u32)
         };
-        self.file[at..at + 4].copy_from_slice(&updated.to_le_bytes());
+        self.edit_page(tdef_page)?[at..at + 4].copy_from_slice(&updated.to_le_bytes());
         if let Some(def) = self.tdef_cache.borrow_mut().get_mut(&tdef_page) {
             def.num_rows = updated;
         }
@@ -399,8 +384,8 @@ impl Jet4Writer {
         tdef_page: u32,
         page_no: u32,
     ) -> Result<(), StorageError> {
-        let base = self.header.page_offset(page_no)? as usize;
-        let free_space = u16::from_le_bytes([self.file[base + 2], self.file[base + 3]]) as usize;
+        let page = self.read_page(page_no)?;
+        let free_space = u16::from_le_bytes([page[2], page[3]]) as usize;
         let (map_ref, mut map) = self.table_free_map(tdef_page)?;
         if free_space >= FREE_MAP_RESERVE {
             map.set(page_no)?;
@@ -427,21 +412,21 @@ impl Jet4Writer {
         self.map_cache
             .borrow_mut()
             .retain(|(cached, _), _| *cached != page_no);
-        let base = self.header.page_offset(page_no)? as usize;
-        self.file[base] = PAGE_TYPE_DATA;
-        self.file[base + 1] = 0x01;
-        self.file[base + 4..base + 8].copy_from_slice(&owner.to_le_bytes());
-        self.file[base + 12..base + 14].copy_from_slice(&(rows.len() as u16).to_le_bytes());
-        let mut end = self.header.page_size;
+        let page_size = self.header.page_size;
+        let page = self.edit_page(page_no)?;
+        page[0] = PAGE_TYPE_DATA;
+        page[1] = 0x01;
+        page[4..8].copy_from_slice(&owner.to_le_bytes());
+        page[12..14].copy_from_slice(&(rows.len() as u16).to_le_bytes());
+        let mut end = page_size;
         for (i, row) in rows.iter().enumerate() {
             let start = end - row.len();
-            self.file[base + start..base + start + row.len()].copy_from_slice(row);
-            self.file[base + 14 + i * 2..base + 16 + i * 2]
-                .copy_from_slice(&(start as u16).to_le_bytes());
+            page[start..start + row.len()].copy_from_slice(row);
+            page[14 + i * 2..16 + i * 2].copy_from_slice(&(start as u16).to_le_bytes());
             end = start;
         }
         let free = end - (14 + 2 * rows.len());
-        self.file[base + 2..base + 4].copy_from_slice(&(free as u16).to_le_bytes());
+        page[2..4].copy_from_slice(&(free as u16).to_le_bytes());
         Ok(())
     }
 
@@ -460,13 +445,13 @@ impl Jet4Writer {
             } else {
                 self.append_page()?
             };
-            let base = self.header.page_offset(page)? as usize;
-            self.file[base] = PAGE_TYPE_TDEF;
-            self.file[base + 1] = 0x01;
+            let page_bytes = self.edit_page(page)?;
+            page_bytes[0] = PAGE_TYPE_TDEF;
+            page_bytes[1] = 0x01;
             let free = capacity - chunk.len();
-            self.file[base + 2..base + 4].copy_from_slice(&(free as u16).to_le_bytes());
-            self.file[base + 4..base + 8].copy_from_slice(&next.to_le_bytes());
-            self.file[base + 8..base + 8 + chunk.len()].copy_from_slice(chunk);
+            page_bytes[2..4].copy_from_slice(&(free as u16).to_le_bytes());
+            page_bytes[4..8].copy_from_slice(&next.to_le_bytes());
+            page_bytes[8..8 + chunk.len()].copy_from_slice(chunk);
             if next == 0 {
                 return Ok(());
             }

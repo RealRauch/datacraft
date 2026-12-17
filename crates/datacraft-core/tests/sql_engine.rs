@@ -1,12 +1,12 @@
 //! SQL engine contract (step 13.3, item H37).
 //!
-//! The engine materializes the loaded tables into a throwaway in-memory
-//! SQLite database and executes exactly one `SELECT`/`WITH` statement
-//! against it. Sources are never touched; the gate rejects every other
-//! statement before SQLite sees it.
+//! The engine streams the loaded tables into a throwaway temp-file SQLite
+//! database and executes exactly one `SELECT`/`WITH` statement against it.
+//! Sources are never touched; the gate rejects every other statement
+//! before SQLite sees it.
 
 use datacraft_core::schema::{AutoKind, FieldDef, FieldKind, FieldValue, NumericKind, TableDef};
-use datacraft_core::sql_engine::{SqlResult, run_sql};
+use datacraft_core::sql_engine::{SqlResult, run_sql_materialized as run_sql};
 
 fn customers() -> TableDef {
     TableDef::new(

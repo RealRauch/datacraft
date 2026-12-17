@@ -19,11 +19,9 @@ impl Jet4Writer {
     ) -> Result<(), StorageError> {
         let page_size = self.header.page_size;
         let root_page = index.root_page;
-        let base = self.header.page_offset(root_page)? as usize;
         let page = self
-            .file
-            .get(base..base + page_size)
-            .ok_or_else(|| StorageError::Corrupt {
+            .read_page(root_page)
+            .map_err(|_| StorageError::Corrupt {
                 context: "index maintenance".into(),
                 detail: format!("leaf page {} is beyond the file", root_page),
             })?;
@@ -87,8 +85,7 @@ impl Jet4Writer {
         let can_split = !leaf.entries.is_empty();
         match index_pages::encode_leaf(&leaf, page_size) {
             Ok(encoded) => {
-                let base = self.header.page_offset(leaf_page)? as usize;
-                self.file[base..base + page_size].copy_from_slice(&encoded);
+                self.edit_page(leaf_page)?[..page_size].copy_from_slice(&encoded);
             }
             // The leaf overflowed: split into two leaves. A full root leaf
             // grows the tree to two levels; any other leaf splits under its
@@ -124,11 +121,11 @@ impl Jet4Writer {
         index: &PhysicalIndex,
         delta: i64,
     ) -> Result<(), StorageError> {
-        let stats = self.header.page_offset(tdef_page)? as usize + 8 + index.stats_offset;
-        let current =
-            u32::from_le_bytes(self.file[stats..stats + 4].try_into().expect("4 bytes")) as i64;
+        let at = 8 + index.stats_offset;
+        let page = self.read_page(tdef_page)?;
+        let current = u32::from_le_bytes(page[at..at + 4].try_into().expect("4 bytes")) as i64;
         let updated = (current + delta).max(0) as u32;
-        self.file[stats..stats + 4].copy_from_slice(&updated.to_le_bytes());
+        self.edit_page(tdef_page)?[at..at + 4].copy_from_slice(&updated.to_le_bytes());
         Ok(())
     }
 
@@ -173,16 +170,13 @@ impl Jet4Writer {
         let leaves = self.walk_leaf_paths(index.root_page, page_size)?;
         let mut delta = 0i64;
         for (leaf_page, parents) in leaves {
-            let base = self.header.page_offset(leaf_page)? as usize;
             let page = self
-                .file
-                .get(base..base + page_size)
-                .ok_or_else(|| StorageError::Corrupt {
+                .read_page(leaf_page)
+                .map_err(|_| StorageError::Corrupt {
                     context: "index maintenance".into(),
                     detail: format!("leaf page {} is beyond the file", leaf_page),
-                })?
-                .to_vec();
-            let mut leaf = index_pages::decode_leaf(leaf_page, &page)?;
+                })?;
+            let mut leaf = index_pages::decode_leaf(leaf_page, &page[..])?;
             let before = leaf.entries.len();
             let before_last = leaf.entries.last().cloned();
             let before_distinct = distinct_keys(&leaf.entries);
@@ -194,7 +188,7 @@ impl Jet4Writer {
             delta += distinct_keys(&leaf.entries) as i64 - before_distinct as i64;
             let emptied = leaf.entries.is_empty();
             let encoded = index_pages::encode_leaf(&leaf, page_size)?;
-            self.file[base..base + page_size].copy_from_slice(&encoded);
+            self.edit_page(leaf_page)?[..page_size].copy_from_slice(&encoded);
             if index.root_page == leaf_page {
                 continue;
             }
@@ -206,11 +200,11 @@ impl Jet4Writer {
             }
         }
         if delta != 0 {
-            let stats = self.header.page_offset(tdef_page)? as usize + 8 + index.stats_offset;
-            let current =
-                u32::from_le_bytes(self.file[stats..stats + 4].try_into().expect("4 bytes")) as i64;
+            let at = 8 + index.stats_offset;
+            let page = self.read_page(tdef_page)?;
+            let current = u32::from_le_bytes(page[at..at + 4].try_into().expect("4 bytes")) as i64;
             let updated = (current + delta).max(0) as u32;
-            self.file[stats..stats + 4].copy_from_slice(&updated.to_le_bytes());
+            self.edit_page(tdef_page)?[at..at + 4].copy_from_slice(&updated.to_le_bytes());
         }
         Ok(())
     }
@@ -219,13 +213,11 @@ impl Jet4Writer {
     pub(super) fn leaf_next_page(
         &self,
         leaf_page: u32,
-        page_size: usize,
+        _page_size: usize,
     ) -> Result<u32, StorageError> {
-        let base = self.header.page_offset(leaf_page)? as usize;
         let page = self
-            .file
-            .get(base..base + page_size)
-            .ok_or_else(|| StorageError::Corrupt {
+            .read_page(leaf_page)
+            .map_err(|_| StorageError::Corrupt {
                 context: "index maintenance".into(),
                 detail: format!("leaf page {} is beyond the file", leaf_page),
             })?;
@@ -236,13 +228,11 @@ impl Jet4Writer {
     pub(super) fn leaf_prev_page(
         &self,
         leaf_page: u32,
-        page_size: usize,
+        _page_size: usize,
     ) -> Result<u32, StorageError> {
-        let base = self.header.page_offset(leaf_page)? as usize;
         let page = self
-            .file
-            .get(base..base + page_size)
-            .ok_or_else(|| StorageError::Corrupt {
+            .read_page(leaf_page)
+            .map_err(|_| StorageError::Corrupt {
                 context: "index maintenance".into(),
                 detail: format!("leaf page {} is beyond the file", leaf_page),
             })?;
@@ -254,13 +244,11 @@ impl Jet4Writer {
         &self,
         leaf_page: u32,
         tdef_page: u32,
-        page_size: usize,
+        _page_size: usize,
     ) -> Result<index_pages::LeafPage, StorageError> {
-        let base = self.header.page_offset(leaf_page)? as usize;
         let page = self
-            .file
-            .get(base..base + page_size)
-            .ok_or_else(|| StorageError::Corrupt {
+            .read_page(leaf_page)
+            .map_err(|_| StorageError::Corrupt {
                 context: "index maintenance".into(),
                 detail: format!("leaf page {} is beyond the file", leaf_page),
             })?;
@@ -273,7 +261,7 @@ impl Jet4Writer {
                 ),
             });
         }
-        let leaf = index_pages::decode_leaf(leaf_page, page)?;
+        let leaf = index_pages::decode_leaf(leaf_page, &page)?;
         if leaf.parent != tdef_page {
             return Err(StorageError::Corrupt {
                 context: "index maintenance".into(),
@@ -290,16 +278,12 @@ impl Jet4Writer {
     pub(super) fn decode_interior_page(
         &self,
         page_no: u32,
-        page_size: usize,
+        _page_size: usize,
     ) -> Result<index_pages::InteriorPage, StorageError> {
-        let base = self.header.page_offset(page_no)? as usize;
-        let page = self
-            .file
-            .get(base..base + page_size)
-            .ok_or_else(|| StorageError::Corrupt {
-                context: "index maintenance".into(),
-                detail: format!("interior page {} is beyond the file", page_no),
-            })?;
-        index_pages::decode_interior(page_no, page)
+        let page = self.read_page(page_no).map_err(|_| StorageError::Corrupt {
+            context: "index maintenance".into(),
+            detail: format!("interior page {} is beyond the file", page_no),
+        })?;
+        index_pages::decode_interior(page_no, &page)
     }
 }

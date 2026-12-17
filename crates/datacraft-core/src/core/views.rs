@@ -25,16 +25,13 @@ impl crate::core::Core {
             .iter()
             .find(|view| view.name.eq_ignore_ascii_case(name))
             .ok_or_else(|| format!("native view {name:?} not found"))?;
-        let rows = self
-            .port
-            .read_rows(
-                &view.name,
-                crate::port::RowRange {
-                    start: 0,
-                    len: usize::MAX,
-                },
-            )
-            .map_err(|error| error.to_string())?;
+        let windows = crate::core::row_windows::PortWindows::new(self, view.name.clone());
+        let mut rows = Vec::new();
+        crate::window_source::for_each_window(&windows, |_, window| {
+            rows.extend(window);
+            Ok(())
+        })
+        .map_err(|error| error.to_string())?;
         Ok(crate::sql_types::SqlResult {
             columns: view.fields.iter().map(|field| field.name.clone()).collect(),
             rows,

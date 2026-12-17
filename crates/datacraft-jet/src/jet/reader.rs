@@ -111,6 +111,25 @@ impl Jet4TableReader {
         Self::from_decrypted_keeping(file, encryption, None)
     }
 
+    /// Builds a reader over an already-decrypted page provider (the
+    /// page-backed writer overlay snapshot, phase 159, M186): no whole
+    /// decrypted buffer is materialised.
+    pub(crate) fn from_page_source(
+        pages: std::rc::Rc<dyn crate::jet::pages::PageSource>,
+        header: FileHeader,
+        encryption: Option<PageEncryption>,
+        header_info: Option<HeaderInfo>,
+    ) -> Result<Self, StorageError> {
+        let store = PageStore::from_pages(pages, header.clone(), encryption);
+        Ok(Self {
+            header,
+            pages: store,
+            encryption,
+            header_info,
+            live_counts: RefCell::new(HashMap::new()),
+        })
+    }
+
     /// The writer handoff that keeps the source's page-0 facts (112/113:
     /// compact after writes reads them; the facts belong to the file, not
     /// to the reader instance).
@@ -384,9 +403,15 @@ impl Jet4TableReader {
         Ok(counts)
     }
 
-    /// Pages the table's own usage map marks, plus the implicit prefix below
-    /// a shifted window. A read error or an unsupported map type is the
-    /// caller's signal to scan every page instead.
+    /// Pages the table's own usage map marks (phase 160, step 160.2; item
+    /// M183). A shifted window starts high: the pages below it are NOT an
+    /// implicit owned prefix — engine-written tables such as `MSysQueries`
+    /// carry a window at the end of a large file while owning only one
+    /// page there. Missing low pages cannot lose rows because the caller
+    /// compares the mapped live-row total with the TDEF `num_rows` and
+    /// falls back to the full scan when the map is incomplete. A read
+    /// error or an unsupported map type is likewise the caller's signal
+    /// to scan every page instead.
     fn table_pages(&self, tdef_page: u32) -> Result<Vec<u32>, StorageError> {
         let page = self.page(tdef_page)?;
         if page_type(&page) != PAGE_TYPE_TDEF {
@@ -413,8 +438,10 @@ impl Jet4TableReader {
             })?;
         let map = UsageMap::decode_row(&map_page[from..to])?;
         let limit = self.header.page_count as u32;
-        let mut pages: Vec<u32> = (1..map.start_page.min(limit)).collect();
-        pages.extend(map.marked_pages().filter(|page| *page > 0 && *page < limit));
+        let mut pages: Vec<u32> = map
+            .marked_pages()
+            .filter(|page| *page > 0 && *page < limit)
+            .collect();
         pages.sort_unstable();
         pages.dedup();
         Ok(pages)
@@ -433,55 +460,11 @@ impl PageSource for Jet4TableReader {
     fn page(&self, page: u32) -> Result<Rc<[u8]>, StorageError> {
         PageSource::page(&self.pages, page)
     }
+
+    fn snapshot_image(&self) -> Option<crate::jet::writer::image::PageImage> {
+        self.pages.image_snapshot()
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn fixture(name: &str) -> std::path::PathBuf {
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures")
-            .join(name)
-    }
-
-    #[test]
-    fn opening_a_database_reads_only_page_zero() {
-        let reader = Jet4TableReader::open(&fixture("testV2000.mdb")).expect("open");
-        assert_eq!(
-            reader.pages_read(),
-            1,
-            "the lazy open must not scan the file"
-        );
-    }
-
-    #[test]
-    fn a_row_window_matches_the_full_read() {
-        let reader = Jet4TableReader::open(&fixture("testV2000.mdb")).expect("open");
-        for entry in reader.catalog().expect("catalog") {
-            let Some(tdef) = entry.tdef_page else {
-                continue;
-            };
-            if entry.name.starts_with("MSys") {
-                continue;
-            }
-            let Ok(all) = reader.read_table(tdef) else {
-                continue;
-            };
-            if all.rows.len() < 2 {
-                continue;
-            }
-            let last = all.rows.len();
-            let window = reader
-                .read_table_window(tdef, 1..last)
-                .expect("windowed read");
-            assert_eq!(
-                window.rows,
-                all.rows[1..].to_vec(),
-                "the window equals the matching full-read slice"
-            );
-            return;
-        }
-        panic!("the fixture carries a user table with rows");
-    }
-}
+mod tests;

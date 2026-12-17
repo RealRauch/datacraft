@@ -26,7 +26,7 @@ impl Jet4Writer {
         tdef_page: u32,
         rows: &mut [Vec<StorageValue>],
     ) -> Result<Vec<(u32, usize)>, StorageError> {
-        let def = JetTableDef::decode(&self.file, tdef_page)?;
+        let def = JetTableDef::decode_pages(self, tdef_page)?;
         let page_size = self.header.page_size;
         let seed = self.autonumber_seed(tdef_page)?;
         let mut next_seed = seed;
@@ -78,24 +78,20 @@ impl Jet4Writer {
 
     /// The table's stored AutoNumber seed (`+12` in the TDEF head).
     fn autonumber_seed(&self, tdef_page: u32) -> Result<u32, StorageError> {
-        let base = self.header.page_offset(tdef_page)? as usize;
-        let at = base + 8 + 12;
-        let raw = self
-            .file
-            .get(at..at + 4)
-            .ok_or_else(|| StorageError::Corrupt {
-                context: "row insert".into(),
-                detail: format!("TDEF page {tdef_page} is truncated before its AutoNumber seed"),
-            })?;
+        let at = 8 + 12;
+        let page = self.read_page(tdef_page)?;
+        let raw = page.get(at..at + 4).ok_or_else(|| StorageError::Corrupt {
+            context: "row insert".into(),
+            detail: format!("TDEF page {tdef_page} is truncated before its AutoNumber seed"),
+        })?;
         Ok(u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]))
     }
 
     /// Stores the last assigned AutoNumber value once for the whole batch.
     fn write_autonumber_seed(&mut self, tdef_page: u32, value: u32) -> Result<(), StorageError> {
-        let base = self.header.page_offset(tdef_page)? as usize;
-        let at = base + 8 + 12;
-        self.file
-            .get_mut(at..at + 4)
+        let at = 8 + 12;
+        let page = self.edit_page(tdef_page)?;
+        page.get_mut(at..at + 4)
             .ok_or_else(|| StorageError::Corrupt {
                 context: "row insert".into(),
                 detail: format!("TDEF page {tdef_page} is truncated before its AutoNumber seed"),

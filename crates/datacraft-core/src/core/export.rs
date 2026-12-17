@@ -105,28 +105,20 @@ impl Core {
         else {
             return failed(FailureCode::NotFound, format!("table {table:?} not found"));
         };
-        let rows = match self.port.read_rows(
-            &definition.name,
-            crate::port::RowRange {
-                start: 0,
-                len: usize::MAX,
-            },
-        ) {
-            Ok(rows) => rows,
-            Err(error) => return failed(FailureCode::Port, error.to_string()),
-        };
-        match crate::export::export_table(&definition, &rows, format, path) {
-            Ok(()) => vec![Event::TableExported {
+        let windows = crate::core::row_windows::PortWindows::new(self, definition.name.clone());
+        match crate::export::export_table_windows(&definition, &windows, format, path) {
+            Ok(rows) => vec![Event::TableExported {
                 table: definition.name,
                 format,
                 path: path.to_path_buf(),
-                rows: rows.len(),
+                rows,
             }],
             Err(error) => {
                 let code = match &error {
                     crate::export::ExportError::Unrepresentable(_) => FailureCode::Unsupported,
                     crate::export::ExportError::Shape(_) => FailureCode::Port,
                     crate::export::ExportError::Capacity(_) => FailureCode::Unsupported,
+                    crate::export::ExportError::Source(_) => FailureCode::Port,
                     crate::export::ExportError::Write(reason)
                         if reason == crate::export::XLSX_FEATURE_MISSING
                             || reason == crate::export::ODS_FEATURE_MISSING =>

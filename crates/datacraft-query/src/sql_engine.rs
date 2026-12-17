@@ -20,20 +20,84 @@
 //! `LIKE` uses the SQLite `%` wildcards, and integer overflow promotes to
 //! REAL. All four cases are pinned by tests in this module.
 
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use rusqlite::Connection;
 use rusqlite::types::ValueRef;
 
 pub use crate::sql_types::{Source, SqlResult};
 use datacraft_types::{AutoKind, FieldKind, FieldValue, NumericKind, TableDef};
 
-/// Executes one `SELECT`/`WITH` statement over the materialized sources.
-pub fn run_sql(sql: &str, sources: &[Source]) -> Result<SqlResult, String> {
-    let statement = gate(sql)?;
-    let conn = Connection::open_in_memory().map_err(|e| format!("shadow database: {e}"))?;
-    for (definition, rows) in sources {
-        materialize(&conn, definition, rows)?;
+/// A throwaway shadow database file that unlinks itself on drop (build,
+/// statement and error paths alike): success, parse failure and a failed
+/// source read leave no temp artifact behind.
+struct ShadowDatabase {
+    path: PathBuf,
+}
+
+impl ShadowDatabase {
+    fn create() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let ordinal = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "datacraft-shadow-{}-{ordinal}.sqlite",
+            std::process::id()
+        ));
+        Self { path }
     }
-    execute(&conn, statement)
+}
+
+impl Drop for ShadowDatabase {
+    fn drop(&mut self) {
+        for suffix in ["", "-journal", "-wal", "-shm"] {
+            let mut name = self.path.as_os_str().to_os_string();
+            name.push(suffix);
+            let _ = std::fs::remove_file(PathBuf::from(name));
+        }
+    }
+}
+
+/// Executes one `SELECT`/`WITH` statement over the windowed sources.
+///
+/// The engine streams each source into a temp-file SQLite database with a
+/// bounded cache (`WINDOW_ROWS` per `RowRange` read); the temp file is
+/// removed when the call returns, on every outcome.
+pub fn run_sql(sql: &str, sources: &[Source<'_>]) -> Result<SqlResult, String> {
+    let statement = gate(sql)?;
+    let shadow = ShadowDatabase::create();
+    let conn = Connection::open(&shadow.path).map_err(|e| format!("shadow database: {e}"))?;
+    conn.execute_batch(
+        "PRAGMA cache_size = -2048; PRAGMA temp_store = FILE; PRAGMA journal_mode = OFF; \
+         PRAGMA synchronous = OFF; BEGIN;",
+    )
+    .map_err(|e| format!("shadow database: {e}"))?;
+    for source in sources {
+        materialize(&conn, source)?;
+    }
+    conn.execute_batch("COMMIT;")
+        .map_err(|e| format!("shadow database: {e}"))?;
+    let result = execute(&conn, statement);
+    drop(conn);
+    result
+}
+
+/// Convenience for small in-memory callers/tests: wraps complete row
+/// vectors in the window seam and runs [`run_sql`].
+pub fn run_sql_materialized(
+    sql: &str,
+    sources: &[(TableDef, Vec<Vec<FieldValue>>)],
+) -> Result<SqlResult, String> {
+    let windows: Vec<crate::window_source::SliceRows<'_>> = sources
+        .iter()
+        .map(|(_, rows)| crate::window_source::SliceRows(rows))
+        .collect();
+    let wrapped: Vec<Source<'_>> = sources
+        .iter()
+        .zip(&windows)
+        .map(|((definition, _), rows)| Source::new(definition, rows))
+        .collect();
+    run_sql(sql, &wrapped)
 }
 
 /// Rejects empty input, non-`SELECT`/`WITH` statements and multiple
@@ -78,12 +142,9 @@ fn gate(sql: &str) -> Result<&str, String> {
     Ok(trimmed.trim_end_matches(|c: char| c == ';' || c.is_whitespace()))
 }
 
-/// Creates the table and fills it with the loaded rows.
-fn materialize(
-    conn: &Connection,
-    definition: &TableDef,
-    rows: &[Vec<FieldValue>],
-) -> Result<(), String> {
+/// Creates the table and fills it window by window from the source.
+fn materialize(conn: &Connection, source: &Source<'_>) -> Result<(), String> {
+    let definition = source.definition;
     let columns: Vec<String> = definition
         .fields
         .iter()
@@ -96,9 +157,6 @@ fn materialize(
     );
     conn.execute_batch(&create)
         .map_err(|e| format!("materializing {:?} failed: {e}", definition.name))?;
-    if rows.is_empty() {
-        return Ok(());
-    }
     let placeholders: Vec<String> = (1..=definition.fields.len())
         .map(|n| format!("?{n}"))
         .collect();
@@ -110,26 +168,36 @@ fn materialize(
     let mut statement = conn
         .prepare(&insert)
         .map_err(|e| format!("materializing {:?} failed: {e}", definition.name))?;
-    for (index, row) in rows.iter().enumerate() {
-        if row.len() != definition.fields.len() {
-            return Err(format!(
-                "materializing {:?} failed: row {index} has {} values, expected {}",
-                definition.name,
-                row.len(),
-                definition.fields.len()
-            ));
+    crate::window_source::for_each_window(source.rows, |start, rows| {
+        for (offset, row) in rows.iter().enumerate() {
+            let index = start + offset;
+            if row.len() != definition.fields.len() {
+                return Err(format!(
+                    "materializing {:?} failed: row {index} has {} values, expected {}",
+                    definition.name,
+                    row.len(),
+                    definition.fields.len()
+                ));
+            }
+            let params: Vec<rusqlite::types::Value> = definition
+                .fields
+                .iter()
+                .zip(row)
+                .map(|(field, value)| sql_value(&field.kind, value))
+                .collect();
+            statement
+                .execute(rusqlite::params_from_iter(params))
+                .map_err(|e| format!("materializing {:?} failed: {e}", definition.name))?;
         }
-        let params: Vec<rusqlite::types::Value> = definition
-            .fields
-            .iter()
-            .zip(row)
-            .map(|(field, value)| sql_value(&field.kind, value))
-            .collect();
-        statement
-            .execute(rusqlite::params_from_iter(params))
-            .map_err(|e| format!("materializing {:?} failed: {e}", definition.name))?;
-    }
-    Ok(())
+        Ok(())
+    })
+    .map_err(|detail| {
+        if detail.starts_with("materializing ") {
+            detail
+        } else {
+            format!("materializing {:?} failed: {detail}", definition.name)
+        }
+    })
 }
 
 /// SQLite storage class for a domain kind (matching the SQLite backend's
@@ -230,7 +298,7 @@ mod tests {
 
     /// Step 39.2 (item M36): the dialect fixture — a Currency column, a
     /// DateTime column and a text column.
-    fn source() -> Source {
+    fn source() -> (TableDef, Vec<Vec<FieldValue>>) {
         let definition = TableDef::new(
             "Orders",
             vec![
@@ -255,7 +323,7 @@ mod tests {
     }
 
     fn one_value(sql: &str) -> FieldValue {
-        let result = run_sql(sql, &[source()]).expect("the statement runs");
+        let result = run_sql_materialized(sql, &[source()]).expect("the statement runs");
         assert_eq!(result.rows.len(), 1, "{sql}");
         result.rows[0][0].clone()
     }
@@ -361,7 +429,7 @@ mod tests {
 
     #[test]
     fn semicolons_inside_string_literals_do_not_split_statements() {
-        let result = run_sql("SELECT 'a;b' AS text", &[]).expect("literal semicolon");
+        let result = run_sql_materialized("SELECT 'a;b' AS text", &[]).expect("literal semicolon");
         assert_eq!(result.rows[0][0], FieldValue::Text("a;b".into()));
     }
 
@@ -374,7 +442,51 @@ mod tests {
                 FieldKind::Number(NumericKind::LongInteger),
             )],
         );
-        let err = run_sql("SELECT 1", &[(def, vec![vec![]])]).expect_err("ragged row");
+        let err = run_sql_materialized("SELECT 1", &[(def, vec![vec![]])]).expect_err("ragged row");
         assert!(err.contains("expected 1"), "{err}");
+    }
+
+    struct CountingWindows {
+        rows: Vec<Vec<FieldValue>>,
+        requests: std::cell::RefCell<Vec<usize>>,
+    }
+
+    impl crate::window_source::WindowRows for CountingWindows {
+        fn read_window(&self, start: usize, len: usize) -> Result<Vec<Vec<FieldValue>>, String> {
+            self.requests.borrow_mut().push(len);
+            if start >= self.rows.len() {
+                return Ok(Vec::new());
+            }
+            let end = start.saturating_add(len).min(self.rows.len());
+            Ok(self.rows[start..end].to_vec())
+        }
+    }
+
+    /// Phase 158 (M185): the engine pulls bounded `WINDOW_ROWS` windows,
+    /// never asking the source for the whole table in one call.
+    #[test]
+    fn materialization_pulls_bounded_windows() {
+        let def = TableDef::new(
+            "t",
+            vec![datacraft_types::FieldDef::new(
+                "x",
+                FieldKind::Number(NumericKind::LongInteger),
+            )],
+        );
+        let source = CountingWindows {
+            rows: (0..450).map(|i| vec![FieldValue::Integer(i)]).collect(),
+            requests: std::cell::RefCell::new(Vec::new()),
+        };
+        let wrapped = Source::new(&def, &source);
+        let result = run_sql("SELECT COUNT(*) AS n FROM t", &[wrapped]).expect("runs");
+        assert_eq!(result.rows, vec![vec![FieldValue::Integer(450)]]);
+        let requests = source.requests.borrow();
+        assert!(
+            requests
+                .iter()
+                .all(|len| *len == crate::window_source::WINDOW_ROWS),
+            "every request is a bounded window: {requests:?}"
+        );
+        assert_eq!(requests.len(), 3, "450 rows need two full windows + tail");
     }
 }

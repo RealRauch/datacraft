@@ -70,10 +70,8 @@ impl Jet4Writer {
         right.prev_leaf = left_page;
         let left_encoded = index_pages::encode_leaf(&left, page_size)?;
         let right_encoded = index_pages::encode_leaf(&right, page_size)?;
-        let left_base = self.header.page_offset(left_page)? as usize;
-        self.file[left_base..left_base + page_size].copy_from_slice(&left_encoded);
-        let right_base = self.header.page_offset(right_page)? as usize;
-        self.file[right_base..right_base + page_size].copy_from_slice(&right_encoded);
+        self.edit_page(left_page)?[..page_size].copy_from_slice(&left_encoded);
+        self.edit_page(right_page)?[..page_size].copy_from_slice(&right_encoded);
 
         // The root becomes an interior page: one entry per leaf, each
         // naming its leaf with its own last key.
@@ -85,8 +83,7 @@ impl Jet4Writer {
             ],
         };
         let encoded = index_pages::encode_interior(&interior, page_size)?;
-        let root_base = self.header.page_offset(index.root_page)? as usize;
-        self.file[root_base..root_base + page_size].copy_from_slice(&encoded);
+        self.edit_page(index.root_page)?[..page_size].copy_from_slice(&encoded);
         Ok(())
     }
 
@@ -131,15 +128,12 @@ impl Jet4Writer {
         right.prev_leaf = leaf_page;
         // The old successor's prev pointer moves to the sibling.
         if old_next != 0 {
-            let next_base = self.header.page_offset(old_next)? as usize;
-            self.file[next_base + 12..next_base + 16].copy_from_slice(&right_page.to_le_bytes());
+            self.edit_page(old_next)?[12..16].copy_from_slice(&right_page.to_le_bytes());
         }
         let left_encoded = index_pages::encode_leaf(&left, page_size)?;
         let right_encoded = index_pages::encode_leaf(&right, page_size)?;
-        let left_base = self.header.page_offset(leaf_page)? as usize;
-        self.file[left_base..left_base + page_size].copy_from_slice(&left_encoded);
-        let right_base = self.header.page_offset(right_page)? as usize;
-        self.file[right_base..right_base + page_size].copy_from_slice(&right_encoded);
+        self.edit_page(leaf_page)?[..page_size].copy_from_slice(&left_encoded);
+        self.edit_page(right_page)?[..page_size].copy_from_slice(&right_encoded);
 
         // The parent's book gains the sibling; an overfull parent splits.
         let Some(parent_page) = parents.last().copied() else {
@@ -184,8 +178,7 @@ impl Jet4Writer {
     ) -> Result<(), StorageError> {
         match index_pages::encode_interior(&interior, page_size) {
             Ok(encoded) => {
-                let base = self.header.page_offset(page_no)? as usize;
-                self.file[base..base + page_size].copy_from_slice(&encoded);
+                self.edit_page(page_no)?[..page_size].copy_from_slice(&encoded);
                 Ok(())
             }
             Err(StorageError::Unsupported { reason }) if reason.contains("entry area holds") => {
@@ -287,8 +280,7 @@ impl Jet4Writer {
         encoded: &[u8],
         page_size: usize,
     ) -> Result<(), StorageError> {
-        let base = self.header.page_offset(page_no)? as usize;
-        self.file[base..base + page_size].copy_from_slice(encoded);
+        self.edit_page(page_no)?[..page_size].copy_from_slice(encoded);
         Ok(())
     }
 }
