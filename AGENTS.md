@@ -540,3 +540,26 @@ recorded in §4 (L79).
   named in the five-phase boundary's gate step (as phases 98/103/108 did) so a
   stretch cannot skip it silently. No rule was demoted or dropped. Next
   checkpoint: phase 160.
+
+- **Phase 160 checkpoint (2026-12-17) — outcome: all rules stay.**
+  Reviewed: release gates (phases 158–160 added no crate, dependency,
+  fixture or workflow change — no Medium/High pause fired; the bench harness
+  and docs edits are ordinary tracked files), test-first (the stretch added
+  pinned contracts for the windowed seam `materialization_pulls_bounded_windows`,
+  temp cleanup `the_shadow_temp_database_is_removed_on_every_outcome`, the
+  writer overlay `the_overlay_fetches_and_diffs_only_dirty_pages` /
+  `appended_pages_diff_without_a_preimage` / `a_trial_clone_rolls_back_independently`,
+  and the shifted-window reader `a_shifted_window_does_not_scan_pages_below_its_start`),
+  the <500-line gate (the new `reader.rs` tests moved to `reader/tests.rs`
+  470 + 94 after the test pushed the file to 561; the new `sql_engine.rs`
+  closed at 492 and `writer/image.rs` at 477; the gate stayed green), and the
+  stepwell/archive discipline (docs_validate clean at every phase; the three
+  phase blocks moved to their p158/p159/p160 shards and M185/M186/M183 were
+  archived with the commit hash d420477). Findings from the measurements:
+  the 1M SELECT temp-file insert needed a single transaction to avoid
+  autocommit stalls (fixed in-step), and the base-reader overlay initially
+  stacked one reader per write until the 1600-insert test hit a drop stack
+  overflow — the flat `snapshot_image` handover fixed it and is now pinned by
+  the deep-index suite. The L30 band was reviewed: no file crossed 500 lines
+  and the band refresh stays as recorded. No rule was demoted or dropped; no
+  new rule is proposed. Next checkpoint: phase 165.

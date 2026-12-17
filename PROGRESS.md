@@ -4,8 +4,8 @@
 > Progress file — updated after every step.
 > Legend: ⬜ open · 🔄 in progress · ✅ done · ⛔ blocked
 > Method retrospective (PLAYBOOK §8): every 5 phases — checkpointed at
-> phase 155 (AGENTS §11; the phase-153 slot was missed and caught up there),
-> next at phase 160.
+> phase 155 (AGENTS §11; the phase-153 slot was missed and caught up there)
+> and phase 160 (AGENTS §11), next at phase 165.
 
 > **Structure (archive pattern):** This file contains the **full progress table**
 > and detail blocks **only for active/open phases**. Detail blocks of completed phases
@@ -21,30 +21,6 @@
 - **111.1 Driver crate skeleton datacraft-pg (ADR-7; Medium gate: crate + postgres dependency) — deferred indefinitely (M167)**
 - **111.2 Read path: catalog, schema mapping, row windows; credentials via UI prompt or headless env, never persisted — deferred indefinitely (M167)**
 - **111.3 Composition, UI honesty, wire parity, documentation and phase gate — deferred indefinitely (M167)**
-### Phase 158 — Shadow SQL and QBE windowed execution (M185)
-
-**Scope (Steps):**
-
-- **158.1 M185: windowed RowRange source seam and temp-file shadow engine with no open_in_memory in the shadow path (pinned semantics kept)**
-- **158.2 M185: QBE and the remaining whole-table readers (distinct_values, filter/sort, export) move onto the windowed source**
-- **158.3 M185: 1M SELECT memory benchmark (peak independent of table size), temp-file cleanup contracts and BENCHMARKS record**
-- **158.4 Documentation, canonical verification set and phase gate**
-### Phase 159 — Page-backed Jet writer image (M186)
-
-**Scope (Steps):**
-
-- **159.1 M186: page provider and dirty-page overlay behind Jet4Writer (untouched pages never materialized; journal, encryption and tail unchanged)**
-- **159.2 M186: changed-page diff from the overlay; journal/index/cascade contracts and DAO acceptance stay green**
-- **159.3 M186: cli-insert-ram 10k/100k/1M bound measurement and BENCHMARKS record**
-- **159.4 Documentation, canonical verification set and phase gate**
-### Phase 160 — 1M open cost decision and implementation (M183)
-
-**Scope (Steps):**
-
-- **160.1 M183: ADR decision among lazy native-query load, ADR-12 page-directory addendum and per-session owner index (no code before the record)**
-- **160.2 M183: implement the chosen owner-page load path with identical native-query and snapshot results**
-- **160.3 M183: 1M open benchmark re-measurement (low single-digit work, end-to-end under 20 ms) and docs/BENCHMARKS.md record**
-- **160.4 Documentation, canonical verification set, phase gate and the PLAYBOOK §8 retrospective checkpoint (phase 160, L30 band review)**
 
 
 
@@ -871,15 +847,15 @@
 | 157.2 | L94: CSV/XLSX size budget — try_reserve, one preflight reason across bus/UI/CLI/MCP, below-budget behaviour byte-identical, fixtures untouched | ✅ |
 | 157.3 | L93: backfill ARCHITECTURE §13 rows 114–155 and add the phase-gate row rule | ✅ |
 | 157.4 | Documentation, canonical verification set and phase gate | ✅ |
-| 158.1 | M185: windowed RowRange source seam and temp-file shadow engine with no open_in_memory in the shadow path (pinned semantics kept) | ⬜ |
-| 158.2 | M185: QBE and the remaining whole-table readers (distinct_values, filter/sort, export) move onto the windowed source | ⬜ |
-| 158.3 | M185: 1M SELECT memory benchmark (peak independent of table size), temp-file cleanup contracts and BENCHMARKS record | ⬜ |
-| 158.4 | Documentation, canonical verification set and phase gate | ⬜ |
-| 159.1 | M186: page provider and dirty-page overlay behind Jet4Writer (untouched pages never materialized; journal, encryption and tail unchanged) | ⬜ |
-| 159.2 | M186: changed-page diff from the overlay; journal/index/cascade contracts and DAO acceptance stay green | ⬜ |
-| 159.3 | M186: cli-insert-ram 10k/100k/1M bound measurement and BENCHMARKS record | ⬜ |
-| 159.4 | Documentation, canonical verification set and phase gate | ⬜ |
-| 160.1 | M183: ADR decision among lazy native-query load, ADR-12 page-directory addendum and per-session owner index (no code before the record) | ⬜ |
-| 160.2 | M183: implement the chosen owner-page load path with identical native-query and snapshot results | ⬜ |
-| 160.3 | M183: 1M open benchmark re-measurement (low single-digit work, end-to-end under 20 ms) and docs/BENCHMARKS.md record | ⬜ |
-| 160.4 | Documentation, canonical verification set, phase gate and the PLAYBOOK §8 retrospective checkpoint (phase 160, L30 band review) | ⬜ |
+| 158.1 | M185: windowed RowRange source seam and temp-file shadow engine with no open_in_memory in the shadow path (pinned semantics kept) | ✅ |
+| 158.2 | M185: QBE and the remaining whole-table readers (distinct_values, filter/sort, export) move onto the windowed source | ✅ |
+| 158.3 | M185: 1M SELECT memory benchmark (peak independent of table size), temp-file cleanup contracts and BENCHMARKS record | ✅ |
+| 158.4 | Documentation, canonical verification set and phase gate | ✅ |
+| 159.1 | M186: page provider and dirty-page overlay behind Jet4Writer (untouched pages never materialized; journal, encryption and tail unchanged) | ✅ |
+| 159.2 | M186: changed-page diff from the overlay; journal/index/cascade contracts and DAO acceptance stay green | ✅ |
+| 159.3 | M186: cli-insert-ram 10k/100k/1M bound measurement and BENCHMARKS record | ✅ |
+| 159.4 | Documentation, canonical verification set and phase gate | ✅ |
+| 160.1 | M183: ADR decision among lazy native-query load, ADR-12 page-directory addendum and per-session owner index (no code before the record) | ✅ |
+| 160.2 | M183: implement the chosen owner-page load path with identical native-query and snapshot results | ✅ |
+| 160.3 | M183: 1M open benchmark re-measurement (low single-digit work, end-to-end under 20 ms) and docs/BENCHMARKS.md record | ✅ |
+| 160.4 | Documentation, canonical verification set, phase gate and the PLAYBOOK §8 retrospective checkpoint (phase 160, L30 band review) | ✅ |
