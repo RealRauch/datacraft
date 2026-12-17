@@ -475,10 +475,6 @@ pub static TABLE: &[(&str, &str)] = &[
         "Öffnen oder schließen Sie diese Tastenkürzel-Seite.",
     ),
     (
-        "Open the context menu of the focused row, column or tab.",
-        "Öffnet das Kontextmenü der fokussierten Zeile, Spalte oder des Tabs.",
-    ),
-    (
         "Alt reveals the ribbon key tips; Esc cancels the current edit or closes the dialog.",
         "Alt blendet die Kürzelhinweise des Menübands ein; Esc verwirft die aktuelle Eingabe oder schließt den Dialog.",
     ),

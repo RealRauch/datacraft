@@ -2,6 +2,8 @@
 
 pub mod shell;
 
+pub mod status_text;
+
 pub mod workspace;
 
 pub mod window;

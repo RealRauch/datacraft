@@ -103,6 +103,10 @@ pub static TABLE: &[(&str, &str)] = &[
         "The query returned no rows. Edit the SQL and run it again.",
         "Die Abfrage liefert keine Datensätze. Bearbeiten Sie den SQL-Text und führen Sie die Abfrage erneut aus.",
     ),
+    (
+        "Open the context menu of the focused row, column or tab.",
+        "Öffnet das Kontextmenü der fokussierten Zeile, Spalte oder des Tabs.",
+    ),
     ("Rename {name}", "„{name}“ umbenennen"),
     ("Current name: {name}", "Aktueller Name: {name}"),
     (
