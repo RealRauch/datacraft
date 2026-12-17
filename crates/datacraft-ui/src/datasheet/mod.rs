@@ -36,6 +36,7 @@ mod grid_keys;
 mod grid_model;
 mod header;
 mod nav;
+mod new_row;
 mod post_grid;
 mod query_results;
 mod ribbon_clipboard;
@@ -187,6 +188,18 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
     // capability is read before the editor borrow below.
     let can_alter = post_grid::can_alter(app, tab);
     let mut filter_cells = filter_row::seed_cells(app, tab, &columns);
+    let mut new_row_cells = app.new_row_cells(tab.id, columns.len());
+    let new_row_autonumber = new_row::autonumber_columns(app, tab, &columns);
+    let new_row_restriction = crate::availability::restricted(
+        app.snapshot(),
+        datacraft_core::availability::ids::NEW_RECORD,
+    )
+    .copied();
+    let new_row_hover = new_row::disabled_hover(
+        new_row_restriction.as_ref(),
+        app.snapshot().pending_write.is_some(),
+    );
+    let new_row_disabled = new_row_hover.is_some();
     let editor = app.cell_edit_parts(tab.id);
     let edit = editor.map(|(row, col, buffer)| CellEditSlot { row, col, buffer });
     let mut selected = None;
@@ -215,6 +228,7 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
     let field_callback: Option<&mut dyn FnMut(post_grid::FieldOp)> =
         if can_alter { Some(&mut on_field) } else { None };
     let mut filter_intent: Option<(usize, Option<String>)> = None;
+    let mut add_intent = false;
     {
         let mut on_select = |row: usize| selected = Some(row);
         let mut on_selection = |new_selection: Selection| selection_intent = Some(new_selection);
@@ -259,6 +273,7 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
         let mut on_filter_commit = |column: usize, criteria: Option<String>| {
             filter_intent = Some((column, criteria));
         };
+        let mut on_add = || add_intent = true;
         // The grid's row viewport reserves the trailing panels' height
         // budget (step 48.2, item M61): without it the grid consumes the
         // full workspace height and pushes the row-count label and the
@@ -296,6 +311,13 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
                         live: &tab.filters,
                         commit: &mut on_filter_commit,
                     }),
+                    new_row: Some(crate::datasheet::grid_model::NewRow {
+                        cells: &mut new_row_cells,
+                        autonumber: &new_row_autonumber,
+                        disabled: new_row_disabled,
+                        disabled_hover: new_row_hover.clone(),
+                        add: &mut on_add,
+                    }),
                     keyboard_focus: Some(&mut grid_keyboard_focus),
                 },
                 crate::datasheet::GridCallbacks {
@@ -327,6 +349,10 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
         app.shell.grid_focus_armed = grid_keyboard_focus;
     }
     filter_row::finish(app, tab, &columns, &filter_cells, filter_intent);
+    app.set_new_row_cells(tab.id, new_row_cells);
+    if add_intent {
+        app.insert_new_row(tab.id, &tab.object_name);
+    }
     post_grid::apply_fields(app, &tab.object_name, &columns, field_intents);
     post_grid::apply_freeze(app, tab.id, freeze_intent);
     post_grid::apply_selection(
@@ -443,7 +469,7 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
     let cursor_row = app.record_cursor(tab.id);
     let cursor_slot = slots.get(cursor_row).copied().unwrap_or(cursor_row);
     app.set_cursor_slot(tab.id, cursor_slot);
-    trailing::trailing_ui(app, tab, row_count, &columns, &widths, ui);
+    trailing::trailing_ui(app, tab, row_count, ui);
     filter_dialog::filter_dialog_ui(app, tab, &columns, ui);
     filter_value::value_list_ui(app, ui.ctx());
     crate::find_replace::find_replace_ui(app, ui.ctx());

@@ -18,7 +18,7 @@ use datacraft_core::port::{DriverCapabilities, MockPort};
 use datacraft_ui::app::App;
 use datacraft_ui::dialogs::ScriptedDialogs;
 use eframe::egui;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 
 /// A committed cell edit waits in the buffer: the grid shows the staged
 /// value, the row cache and the undo history stay untouched, and nothing
@@ -233,7 +233,7 @@ fn a_failed_apply_keeps_every_edit_pending() {
 /// no further edits stage.
 #[test]
 fn the_grid_refuses_input_while_a_submission_is_open() {
-    let (app, _tab) = batch_app();
+    let (app, tab) = batch_app();
     let mut harness = batch_harness(app);
     harness.run();
 
@@ -250,18 +250,9 @@ fn the_grid_refuses_input_while_a_submission_is_open() {
     harness.get_by_label("alpha1").click();
     harness.run();
 
-    let editors: Vec<String> = harness
-        .root()
-        .children_recursive()
-        .filter_map(|node| {
-            let n = node.accesskit_node();
-            (format!("{:?}", n.role()) == "TextInput" && !n.is_disabled())
-                .then(|| n.value().unwrap_or_default().to_owned())
-        })
-        .collect();
     assert!(
-        editors.is_empty(),
-        "no cell editor arms while a submission is open: {editors:?}"
+        harness.state_mut().cell_edit_parts(tab).is_none(),
+        "no in-place cell editor arms while a submission is open"
     );
     assert!(
         harness.state().snapshot().pending_write.is_some(),

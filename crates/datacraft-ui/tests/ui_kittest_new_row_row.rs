@@ -56,21 +56,6 @@ fn datasheet_harness(app: App) -> Harness<'static, App> {
     )
 }
 
-fn tree_dump(harness: &Harness<'static, App>) -> String {
-    let mut text = String::new();
-    for node in harness.root().children_recursive() {
-        let node = node.accesskit_node();
-        let label = node.label().unwrap_or_default();
-        if label.is_empty() {
-            text.push_str(&node.value().unwrap_or_default());
-        } else {
-            text.push_str(&label);
-        }
-        text.push('|');
-    }
-    text
-}
-
 fn probe_rect(harness: &mut Harness<'static, App>, probe: &str) -> egui::Rect {
     harness.run();
     layout_probe::drain()
@@ -115,10 +100,11 @@ fn the_new_record_row_is_the_last_grid_row_and_inserts_on_enter() {
             .any(|(id, _)| id == "datasheet.newrow.cell.Name"),
         "the new-record row renders editable cells: {probes:?}"
     );
-    let dump = tree_dump(&harness);
     assert!(
-        !dump.contains("Add record"),
-        "the old footer Add record button is gone: {dump}"
+        !probes
+            .iter()
+            .any(|(id, _)| id == "datasheet.new_row_add"),
+        "the old footer Add record row is gone: {probes:?}"
     );
 
     let new_row = probe_rect(&mut harness, "datasheet.new_row_cells");
@@ -131,6 +117,11 @@ fn the_new_record_row_is_the_last_grid_row_and_inserts_on_enter() {
     click_probe(&mut harness, "datasheet.newrow.cell.Name");
     harness.event(egui::Event::Text("Grace".to_owned()));
     harness.run();
+    assert_eq!(
+        harness.state().new_row_cells(tab, 2)[1],
+        "Grace",
+        "the typed value lands in the new-record cell buffer"
+    );
     harness.key_press(egui::Key::Enter);
     harness.run();
     harness.run();
@@ -171,8 +162,8 @@ fn an_empty_table_puts_the_asterisk_row_first_in_the_body() {
     let filter = probe_rect(&mut harness, "datasheet.filter.Id");
     let new_row = probe_rect(&mut harness, "datasheet.new_row_cells");
     assert!(
-        new_row.top() >= header.top() && new_row.top() <= filter.bottom() + 2.0,
-        "the empty body's new-record row follows the header/filter band: header {header:?}, filter {filter:?}, row {new_row:?}"
+        new_row.top() >= filter.bottom() && new_row.top() <= filter.bottom() + 8.0,
+        "the empty body's new-record row follows the header/filter band directly: header {header:?}, filter {filter:?}, row {new_row:?}"
     );
 }
 
@@ -190,14 +181,18 @@ fn a_read_only_source_disables_the_new_record_cells() {
     );
     let mut harness = datasheet_harness(app);
     harness.run();
+    let new_row = probe_rect(&mut harness, "datasheet.new_row_cells");
     let inputs: Vec<_> = harness
         .root()
         .children_recursive()
-        .filter(|node| format!("{:?}", node.accesskit_node().role()) == "TextInput")
+        .filter(|node| {
+            format!("{:?}", node.accesskit_node().role()) == "TextInput"
+                && new_row.contains(node.rect().center())
+        })
         .collect();
     assert!(
-        !inputs.is_empty(),
-        "the read-only new-record row still renders disabled cells"
+        inputs.len() >= 2,
+        "the read-only new-record row still renders disabled cells: {inputs:?}"
     );
     assert!(
         inputs

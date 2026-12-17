@@ -176,6 +176,7 @@ fn sql_body(app: &mut App, ui: &mut egui::Ui) {
                 context_cell: false,
                 context_header_col: None,
                 filter_row: None,
+                new_row: None,
                 keyboard_focus: None,
             },
             crate::datasheet::GridCallbacks {

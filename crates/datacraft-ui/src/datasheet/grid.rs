@@ -1,15 +1,8 @@
 //! The shared Access grid: teal header band, virtualized body, row
 //! selector (step 6.1/6.2, items H22/H23; Access fidelity 12.5).
-//!
-//! Paint-only glue over the core grid math: virtual scrolling, resize
-//! handles, sort affordances, keyboard record navigation (step 40.1,
-//! item M38) and freeze columns (step 40.2, item M39) consume
-//! `datacraft_core::grid`; the datasheet, the query results and the SQL
-//! window render through [`grid_ui`], so all three behave identically.
-//! Frozen leading columns and the row selector ride the scroll
-//! compensation inside the scrolled content - no separate panes, one
-//! scroll area, and every placement is a pure core function.
-//! The header band moved to [`grid_header`] (phase 127, L30).
+//! Paint-only glue over `datacraft_core::grid`; the header lives in
+//! [`grid_header`], the filter row in [`filter_row`], the asterisk
+//! new-record row in [`new_row`] and the post-pass in [`grid_intents`].
 
 use eframe::egui;
 
@@ -75,19 +68,16 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
         context_header_col,
         keyboard_focus,
         filter_row,
+        mut new_row,
     } = grid;
     let mut edit = edit;
     let frozen = frozen.min(widths.len());
-    let filter_height = if filter_row.is_some() {
-        super::filter_row::FILTER_ROW_HEIGHT
-    } else {
-        0.0
-    };
-    // A submission in flight locks the grid (85.2, H61): no editor arms,
-    // no deletion reports, the cells keep their staged image.
+    let filter_height = filter_row
+        .as_ref()
+        .map_or(0.0, |_| super::filter_row::FILTER_ROW_HEIGHT);
+    // A submission in flight locks the grid (85.2, H61): cells keep their staged image.
     let edit_restricted = edit_restricted || locked;
-    // Navigation gate and the frame's key intents (step 87.1, item M103
-    // moved the pass into `grid_keys` — the L30 split below the gate).
+    // Navigation gate and the frame's key intents (step 87.1, item M103).
     let (
         anchor_id,
         GridKeys {
@@ -111,11 +101,9 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
         locked,
         delete_reason.is_none(),
     );
-    // The keyboard-focus report rides to the host (step 156.2, M182).
     if let Some(report) = keyboard_focus {
         *report = anchor_focus;
     }
-    // The focus cell anchors the keyboard's cell menu (step 156.2, M182).
     let focus_cell = selection.focus_cell();
     let viewport_height =
         (ui.available_height() - metrics.header_height - filter_height).max(metrics.row_height);
@@ -123,8 +111,7 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
         .as_ref()
         .map(|(intent, _)| nav_target(*intent, cursor, body.len(), viewport_height, &metrics));
 
-    // The header trails the body's live offset by one frame: the body
-    // scroll area is the single source, the header only mirrors it.
+    // The header trails the body's live offset by one frame.
     let h_key = anchor_id.with("h-offset");
     let band_width = ui.available_width();
     let (total_width, frozen_total) = super::grid_header::header_band(
@@ -153,10 +140,7 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
     );
     let body_viewport = (ui.available_width() - SELECTOR_WIDTH).max(0.0);
     if let Some(mut row) = filter_row {
-        let header_scroll_x = ui
-            .ctx()
-            .data(|data| data.get_temp::<f32>(h_key))
-            .unwrap_or(0.0);
+        let header_scroll_x = ui.ctx().data(|d| d.get_temp::<f32>(h_key)).unwrap_or(0.0);
         super::filter_row::filter_row_ui(
             ui,
             columns,
@@ -169,23 +153,17 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
     }
     let font = egui::TextStyle::Body.resolve(ui.style());
     let tokens = tokens(ui.visuals());
-    // Loaded bounds for the selection's containment checks (step 86.1,
-    // item M101) — copied so the cell closure shares them.
+    // Loaded bounds for the selection's containment checks (step 86.1, M101).
     let body_row_total = body.len();
     let col_total = columns.len();
     let mut clicked_row = None;
     let mut delete_row: Option<usize> = delete_intent.then(|| cursor.min(body.len() - 1));
     let mut edit_intent: Option<EditIntent> = None;
-    // Deterministic id of the body scroll area: it hashes the `IdSalt`
-    // through `make_persistent_id`, so the row pass reproduces it.
+    // Deterministic id of the body scroll area (the row pass reproduces it).
     let body_id = ui.make_persistent_id(egui::IdSalt::new(&id_salt));
-
-    // The moving corner's column for keyboard selection (step 86.1, item
-    // M101); `selection_after_nav` applies the intent to it.
     let focus_col = selection.focus_cell().col;
     let extend_nav = nav.map(|(_, extend)| extend).unwrap_or(false);
-    // Height policy (91.2, M110): the host fills the height; an embedder.s
-    // bound shrinks the body to its content and caps it.
+    // Height policy (91.2, M110): fill the host height or cap an embedder's bound.
     let mut scroll_area = match max_height {
         Some(bound) => egui::ScrollArea::both()
             .auto_shrink([false, true])
@@ -208,19 +186,41 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
             &metrics,
         ));
     }
-    let out = scroll_area.show_rows(ui, metrics.row_height, body.len(), |ui, range| {
-        // The visible row range, reported for a windowed row source
-        // (phase 101, step 101.5; M132).
+    let visual_rows = body.len() + usize::from(new_row.is_some());
+    let out = scroll_area.show_rows(ui, metrics.row_height, visual_rows, |ui, range| {
+        // The visible row range, reported for a windowed row source (M132).
         if let Some(callback) = on_visible_rows.as_mut() {
             callback(range.start, range.end);
         }
-        // Live horizontal offset of this frame (clamped, as egui applies
-        // it): frozen elements ride it so they stay pinned.
+        // Live horizontal offset of this frame (clamped, as egui applies it).
         let scroll_x = egui::scroll_area::State::load(ui.ctx(), body_id)
             .map(|state| clamp_scroll_x(state.clamped_offset().x, total_width, body_viewport))
             .unwrap_or(0.0);
         let widths_read: &[f32] = &*widths;
         for row_idx in range {
+            if let Some(row) = new_row.as_mut()
+                && row_idx == body_row_total
+            {
+                ui.push_id("newrow", |ui| {
+                    super::new_row::new_row_slot(
+                        ui,
+                        total_width,
+                        super::new_row::NewRowPaint {
+                            columns,
+                            widths: widths_read,
+                            frozen,
+                            frozen_total,
+                            scroll_x,
+                            body_viewport,
+                            row_height: metrics.row_height,
+                            tokens,
+                            font: &font,
+                        },
+                        row,
+                    );
+                });
+                continue;
+            }
             let is_cursor = row_idx == cursor.min(body.len().saturating_sub(1));
             if row_idx % 2 == 1 {
                 let band = egui::Rect::from_min_size(
@@ -230,8 +230,7 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
                 ui.painter().rect_filled(band, 0.0, tokens.chrome);
             }
             ui.push_id(format!("row{row_idx}"), |ui| {
-                // One full-width row slot: everything inside is placed at
-                // computed positions, so the content size stays stable.
+                // One full-width row slot with computed cell positions.
                 let (row_rect, _) = ui.allocate_exact_size(
                     egui::vec2(SELECTOR_WIDTH + total_width, metrics.row_height),
                     egui::Sense::hover(),

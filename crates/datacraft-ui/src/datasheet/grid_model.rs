@@ -82,6 +82,9 @@ pub(crate) struct Grid<'a> {
     /// The datasheet's inline per-column filter row (phase 162, item
     /// M189); `None` on grids without table filters (query/view results).
     pub filter_row: Option<FilterRow<'a>>,
+    /// The datasheet's trailing asterisk new-record row (phase 162, item
+    /// M190); `None` on read-only result grids and the windowed browse.
+    pub new_row: Option<NewRow<'a>>,
     /// Reports whether the grid's focus anchor holds real keyboard
     /// focus (step 156.2, item M182) — the datasheet host stores it for
     /// the next frame's context-menu resolution; `None` keeps embedder
@@ -97,6 +100,19 @@ pub(crate) struct FilterRow<'a> {
     pub cells: &'a mut [String],
     pub live: &'a std::collections::BTreeMap<String, String>,
     pub commit: &'a mut dyn FnMut(usize, Option<String>),
+}
+
+/// The editable asterisk new-record row inside the datasheet grid (phase
+/// 162, item M190): the cells bind the buffered new-row entries, the
+/// AutoNumber/gate flags disable individual or all cells, `add` reports
+/// confirmation (Enter or the asterisk selector). The row is never a
+/// record for cursor/selection/delete math.
+pub(crate) struct NewRow<'a> {
+    pub cells: &'a mut [String],
+    pub autonumber: &'a [bool],
+    pub disabled: bool,
+    pub disabled_hover: Option<String>,
+    pub add: &'a mut dyn FnMut(),
 }
 
 /// The armed in-place cell editor (step 40.4, item L23): the cell being

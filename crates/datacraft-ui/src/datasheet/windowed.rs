@@ -147,6 +147,7 @@ pub(crate) fn windowed_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
                     live: &tab.filters,
                     commit: &mut on_filter_commit,
                 }),
+                new_row: None,
                 keyboard_focus: None,
             },
             GridCallbacks {

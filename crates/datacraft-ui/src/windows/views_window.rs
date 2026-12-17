@@ -199,6 +199,7 @@ pub fn view_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
             context_cell: false,
             context_header_col: None,
             filter_row: None,
+            new_row: None,
             keyboard_focus: None,
         },
         crate::datasheet::GridCallbacks {
