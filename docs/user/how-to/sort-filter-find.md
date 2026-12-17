@@ -10,8 +10,9 @@ the view, never the table: close the database or reopen the table and
 the original order is back.
 
 A table with more than 1 000 rows opens in the windowed browse mode.
-Choose **Load all rows** first; the windowed grid has no sort, filter or
-editor.
+The windowed grid carries the same inline filter row; confirming a
+criterion or choosing **Load all rows** upgrades the tab to the full
+editable datasheet.
 
 ## Sort a column
 
@@ -27,14 +28,24 @@ and last descending, following the datasheet's total order.
 
 ## Filter a column
 
-1. Open the column header's menu and choose **Filter…**.
-2. Enter a criterion in **Filter criteria**, for example `> 100` on a
+The datasheet shows an inline filter input directly under every column
+header, aligned with its column.
+
+1. Type a criterion in the input under the column and press `Enter` (or
+   click another field) to apply it.
+2. Clear the input and press `Enter` to remove that column's filter.
+
+For the full criterion syntax and the advanced paths, open the column
+header's menu and choose **Filter…**:
+
+1. Enter a criterion in **Filter criteria**, for example `> 100` on a
    number column or `Like "A*"` on a text column.
-3. Choose **Apply Filter**.
+2. Choose **Apply Filter**.
 
 The header marks a filtered column, and the status bar counts the active
-filters. Choose **Clear Filter** in the same dialog, or open the status
-bar's filter chip to remove one filter or **Clear all filters**.
+filters. Choose **Clear Filter** in the dialog, clear the inline input, or
+open the status bar's filter chip to remove one filter or **Clear all
+filters**.
 
 ![A datasheet sorted by price and filtered to one frame size, with the filter chip in the status bar](../images/sort-filter.png)
 
@@ -83,6 +94,8 @@ On an immediate source the replacements run as one `UpdateCells` command.
 ## Tips
 
 - Click a header to cycle ascending, descending and clear.
+- Type in the inline filter row for quick per-column filters; `Enter`
+  confirms, clearing the input removes that column's filter.
 - `Null` sorts first ascending and last descending.
 - Open the status-bar chip to remove one filter or all of them.
 - Find and replace works on the visible rows; filters narrow the scope.

@@ -82,7 +82,8 @@ Status: checked against the build of 2026-12-05.
 ## Datasheet and design view
 
 - A table with more than 1 000 rows opens in the **windowed browse mode**:
-  no editor, sort or filter until **Load all rows**.
+  no editor or sort; the inline filter row is available, and confirming a
+  criterion or choosing **Load all rows** upgrades to the full datasheet.
 - Filters and sorts are session state and are never written into the
   database.
 - Undo/redo covers the last 50 row writes; schema changes and applied
