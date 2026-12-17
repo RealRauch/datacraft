@@ -17,6 +17,45 @@ trap 'rm -rf "$workdir"' EXIT
 base="$workdir/squashfs-root"
 cli="$base/usr/bin/datacraft-cli"
 
+# Firejail mounts the SquashFS and drops privileges; the AppImage catalog test
+# fails with "AppRun: Permission denied" when the image's root directory or
+# AppRun is not world-traversable/executable (issue #13833). --appimage-extract
+# creates squashfs-root itself with 0755, so inspect the SquashFS listing when
+# unsquashfs is available, and always check the extracted AppRun mode.
+if [ ! -x "$base/AppRun" ]; then
+  echo "::error::AppRun is not executable after extraction" >&2
+  exit 1
+fi
+if command -v unsquashfs >/dev/null 2>&1; then
+  offset=$("$appimage" --appimage-offset)
+  if ! unsquashfs -o "$offset" -ll "$appimage" |
+    awk '
+      $1 ~ /^d/ && substr($1, 10, 1) != "x" {
+        print "::error::AppImage directory is not world-traversable (0755 required): " $0
+        bad = 1
+      }
+      END { exit bad }
+    '; then
+    exit 1
+  fi
+  if ! unsquashfs -o "$offset" -ll "$appimage" |
+    awk '
+      $NF == "squashfs-root/AppRun" {
+        found = 1
+        if (substr($1, 10, 1) != "x") {
+          print "::error::AppRun is not world-executable in the AppImage (0755 required): " $0
+          bad = 1
+        }
+      }
+      END {
+        if (!found) { print "::error::AppRun missing from the AppImage"; exit 1 }
+        exit bad
+      }
+    '; then
+    exit 1
+  fi
+fi
+
 assert_open() {
   local label="$1" path="$2" out rc
   set +e

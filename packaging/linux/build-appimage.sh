@@ -11,6 +11,10 @@
 #   version     defaults to the workspace version (cargo metadata)
 #   output-dir  defaults to dist
 set -euo pipefail
+# Keep the packed tree world-traversable: Firejail mounts the SquashFS and
+# drops privileges, so a 0700 AppDir root (mktemp's default) makes the
+# catalog test fail with "AppRun: Permission denied" (issue #13833).
+umask 022
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$root"
@@ -35,6 +39,7 @@ for bin in datacraft datacraft-cli datacraft-mcp; do
 done
 
 appdir=$(mktemp -d)
+chmod 755 "$appdir"
 tools=$(mktemp -d)
 trap 'rm -rf "$appdir" "$tools"' EXIT
 
@@ -58,6 +63,24 @@ here=$(dirname "$(readlink -f "$0")")
 exec "$here/usr/bin/datacraft" "$@"
 APPRUN
 chmod 755 "$appdir/AppRun"
+
+# Normalize the packed permissions before appimagetool stores them in the
+# SquashFS: every directory world-traversable, every regular file readable,
+# and the entry point plus the three binaries executable (issue #13833).
+find "$appdir" -type d -exec chmod 755 {} +
+find "$appdir" -type f -exec chmod 644 {} +
+chmod 755 "$appdir/AppRun" \
+  "$appdir/usr/bin/datacraft" \
+  "$appdir/usr/bin/datacraft-cli" \
+  "$appdir/usr/bin/datacraft-mcp"
+if find "$appdir" -type d ! -perm -o+rx -print -quit | grep -q .; then
+  echo "AppDir contains a directory that is not world-traversable (0755 required)" >&2
+  exit 1
+fi
+if ! find "$appdir/AppRun" -type f -perm -o+x -print -quit | grep -q .; then
+  echo "AppRun is not world-executable (0755 required)" >&2
+  exit 1
+fi
 
 # Pinned tool and runtime (not @latest): a new release must not silently
 # change the artifact, and both checksums make the downloads verifiable.

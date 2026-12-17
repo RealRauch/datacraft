@@ -2,6 +2,8 @@
 
 <img src="assets/app-icon/datacraft-256.png" width="140" alt="DataCraft icon: a database cylinder whose front is a datasheet">
 
+# DataCraft
+
 **Databases and the classic Access workflow; an open-source, clean-room
 reimplementation of the Microsoft Access experience, built in pure Rust.**
 
