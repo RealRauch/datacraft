@@ -1,4 +1,4 @@
-# BACKLOG.md — Open items (As of: 2026-12-16T23:15)
+# BACKLOG.md — Open items (As of: 2026-12-17T01:33)
 
 > **This file contains only OPEN items.** Completed items are moved to `docs/archive/BACKLOG_ARCHIVE.md` unchanged after completion; this file keeps only a one-liner per item in the Done Index (below). Findings/fix-ideas/decisions are not deleted — moved to the archive.
 > Legend: 🔴 critical · 🟠 high · 🟡 medium · 🟢 low · 🔵 test gap
@@ -16,7 +16,12 @@
 
 ## 🟠 HIGH
 
-> No open items.
+### [ ] K6 — The screenshots update-mode artifact upload never runs - 'inputs.update == true' cannot match a typed boolean input (High gate: workflow file) — 🔴
+- **Location:** `.github/workflows/screenshots.yml` (the 'Upload refreshed images' step's `if: steps.scope.outputs.run == 'true' && inputs.update == 'true'`).
+- **Problem:** The update-mode dispatch rendered the full scene set (run 49930517593, 2026-12-16) but the artifact upload step was skipped: `inputs.update` is a typed boolean for `workflow_dispatch`, and GitHub's expression coercion compares `true == 'true'` as number-vs-number (1 vs NaN = false). The refreshed images therefore never reach an artifact; the 2026-12-16 drift refresh had to fall back to the failed run's `screenshot-diffs` evidence artifact (fb6a0ce).
+- **Approach:** Compare without string coercion (`inputs.update` alone, or `inputs.update == true`), or read the input through an env passthrough like the render step does. High gate: the edit touches `.github/workflows/*`.
+- **Acceptance:** A dispatch with `update: true` uploads the `handbook-screenshots` artifact containing all rendered PNGs; a plain push run still skips the upload step.
+- **Found:** phase 157 phase-gate CI (the drift refresh), 2026-12-17.
 
 
 
