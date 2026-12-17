@@ -124,7 +124,10 @@ fn click_and_type(harness: &mut Harness<'static, App>, probe: &str, text: &str) 
     harness.run();
 }
 
-fn filters(harness: &Harness<'static, App>, tab: TabId) -> std::collections::BTreeMap<String, String> {
+fn filters(
+    harness: &Harness<'static, App>,
+    tab: TabId,
+) -> std::collections::BTreeMap<String, String> {
     let _ = tab;
     harness
         .state()

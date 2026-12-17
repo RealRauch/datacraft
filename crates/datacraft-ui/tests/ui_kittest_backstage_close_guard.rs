@@ -15,7 +15,10 @@ use datacraft_ui::backstage::BackstagePage;
 use datacraft_ui::dialogs::ScriptedDialogs;
 use egui_kittest::kittest::Queryable;
 
-fn backstage_harness(page: BackstagePage, confirm: bool) -> egui_kittest::Harness<'static, datacraft_ui::app::App> {
+fn backstage_harness(
+    page: BackstagePage,
+    confirm: bool,
+) -> egui_kittest::Harness<'static, datacraft_ui::app::App> {
     let mut app = app_with_tables(&["Alpha", "Bravo"]);
     app.set_dialogs(Box::new(ScriptedDialogs::new().confirm(confirm)));
     app.shell.active_ribbon_tab = "file";
@@ -157,9 +160,12 @@ fn reopen_rows(
         source: None,
     });
     harness.run();
-    harness.state_mut().dispatch(Command::OpenObject(
-        datacraft_core::ObjectId::new(datacraft_core::ObjectKind::Table, name),
-    ));
+    harness
+        .state_mut()
+        .dispatch(Command::OpenObject(datacraft_core::ObjectId::new(
+            datacraft_core::ObjectKind::Table,
+            name,
+        )));
     harness.run();
     let tab = tab_id(harness, name);
     harness

@@ -88,7 +88,10 @@ fn click_probe(harness: &mut Harness<'static, App>, probe: &str) {
 #[test]
 fn the_new_record_row_is_the_last_grid_row_and_inserts_on_enter() {
     let (app, tab) = app_with_rows(
-        vec![vec![FieldValue::Integer(1), FieldValue::Text("Lena".into())]],
+        vec![vec![
+            FieldValue::Integer(1),
+            FieldValue::Text("Lena".into()),
+        ]],
         DriverCapabilities::full(),
     );
     let mut harness = datasheet_harness(app);
@@ -101,9 +104,7 @@ fn the_new_record_row_is_the_last_grid_row_and_inserts_on_enter() {
         "the new-record row renders editable cells: {probes:?}"
     );
     assert!(
-        !probes
-            .iter()
-            .any(|(id, _)| id == "datasheet.new_row_add"),
+        !probes.iter().any(|(id, _)| id == "datasheet.new_row_add"),
         "the old footer Add record row is gone: {probes:?}"
     );
 
@@ -154,8 +155,7 @@ fn an_empty_table_puts_the_asterisk_row_first_in_the_body() {
         .children_recursive()
         .find(|node| {
             let node = node.accesskit_node();
-            format!("{:?}", node.role()) == "ColumnHeader"
-                && node.label().as_deref() == Some("Id")
+            format!("{:?}", node.role()) == "ColumnHeader" && node.label().as_deref() == Some("Id")
         })
         .map(|node| node.rect())
         .expect("the Id column header");
@@ -176,7 +176,10 @@ fn a_read_only_source_disables_the_new_record_cells() {
         ..DriverCapabilities::full()
     };
     let (app, _tab) = app_with_rows(
-        vec![vec![FieldValue::Integer(1), FieldValue::Text("Lena".into())]],
+        vec![vec![
+            FieldValue::Integer(1),
+            FieldValue::Text("Lena".into()),
+        ]],
         capabilities,
     );
     let mut harness = datasheet_harness(app);

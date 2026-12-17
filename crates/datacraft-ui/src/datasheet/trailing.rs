@@ -31,12 +31,7 @@ pub(super) fn reserve_height(ui: &egui::Ui) -> f32 {
 /// height before laying the grid out. The foreign-key navigation's
 /// Back/Forward buttons ride the same row (step 87.2, item M103):
 /// disabled while the tab's stack is empty.
-pub(super) fn trailing_ui(
-    app: &mut App,
-    tab: &TabSnapshot,
-    row_count: usize,
-    ui: &mut egui::Ui,
-) {
+pub(super) fn trailing_ui(app: &mut App, tab: &TabSnapshot, row_count: usize, ui: &mut egui::Ui) {
     // Two deliberate footer rows (phase 110: the four export entries no
     // longer share the navigation row — five buttons wrap unpredictably
     // at the 960-column pin and pushed the trailing panels behind the

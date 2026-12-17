@@ -13,7 +13,7 @@ use datacraft_core::port::{DriverCapabilities, MockPort};
 use datacraft_ui::app::App;
 use datacraft_ui::dialogs::ScriptedDialogs;
 use eframe::egui;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 
 /// On a driver that cannot apply atomic batches (atomic_batch=false, the
 /// mock's honest default and the read-only CSV-like shapes) the datasheet
@@ -161,17 +161,8 @@ fn read_only_sources_never_stage() {
         "nothing stages on a read-only source"
     );
     assert_eq!(harness.state().snapshot().undo_depth, 0);
-    let editors: Vec<String> = harness
-        .root()
-        .children_recursive()
-        .filter_map(|node| {
-            let n = node.accesskit_node();
-            (format!("{:?}", n.role()) == "TextInput" && !n.is_disabled())
-                .then(|| n.value().unwrap_or_default().to_owned())
-        })
-        .collect();
     assert!(
-        editors.is_empty(),
-        "no cell editor is armed on a read-only source: {editors:?}"
+        harness.state_mut().cell_edit_parts(tab).is_none(),
+        "no in-place cell editor is armed on a read-only source"
     );
 }

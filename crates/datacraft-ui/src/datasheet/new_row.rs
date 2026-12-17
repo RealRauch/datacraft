@@ -39,10 +39,7 @@ pub(super) fn autonumber_columns(app: &App, tab: &TabSnapshot, columns: &[String
                         .iter()
                         .find(|field| field.name.eq_ignore_ascii_case(name))
                         .is_some_and(|field| {
-                            matches!(
-                                field.kind,
-                                datacraft_core::schema::FieldKind::AutoNumber(_)
-                            )
+                            matches!(field.kind, datacraft_core::schema::FieldKind::AutoNumber(_))
                         })
                 })
                 .collect()
@@ -58,7 +55,9 @@ pub(super) fn disabled_hover(
 ) -> Option<String> {
     match (restriction, submission_open) {
         (Some(reason), _) => Some(crate::availability::reason_text(reason).to_owned()),
-        (None, true) => Some(t("A submission is in flight — apply or discard it first.").to_owned()),
+        (None, true) => {
+            Some(t("A submission is in flight — apply or discard it first.").to_owned())
+        }
         (None, false) => None,
     }
 }
@@ -126,8 +125,11 @@ pub(super) fn new_row_ui(
         egui::Sense::click()
     };
     let selector = ui.interact(selector_rect, selector_id, sense);
-    selector.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !row.disabled, t("Add record")));
-    ui.painter().rect_filled(selector_rect, 0.0, tokens.accent_faint);
+    selector.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, !row.disabled, t("Add record"))
+    });
+    ui.painter()
+        .rect_filled(selector_rect, 0.0, tokens.accent_faint);
     ui.painter().text(
         selector_rect.center(),
         egui::Align2::CENTER_CENTER,
@@ -148,63 +150,64 @@ pub(super) fn new_row_ui(
     let mut add = selector.clicked() && !row.disabled;
 
     let scope = ui.scope_id();
-    let mut paint_cell = |ui: &mut egui::Ui, x: f32, col: usize| {
-        let Some(name) = columns.get(col) else {
-            return;
+    {
+        let mut paint_cell = |ui: &mut egui::Ui, x: f32, col: usize| {
+            let Some(name) = columns.get(col) else {
+                return;
+            };
+            let width = widths.get(col).copied().unwrap_or(DEFAULT_COLUMN_WIDTH);
+            let cell_rect = egui::Rect::from_min_size(
+                origin + egui::vec2(x, 0.0),
+                egui::vec2(width, row_height),
+            );
+            let Some(cell) = row.cells.get_mut(col) else {
+                return;
+            };
+            let autonumber = row.autonumber.get(col).copied().unwrap_or(false);
+            let enabled = !row.disabled && !autonumber;
+            let id = scope.with(("newrow.cell", col));
+            let edit = egui::TextEdit::singleline(cell)
+                .id(id)
+                .font(egui::TextStyle::Body)
+                .hint_text(name.as_str())
+                .desired_width((width - 4.0).max(1.0));
+            let edit_ui = egui::UiBuilder::new()
+                .max_rect(cell_rect)
+                .id_salt(("newrow.cell.slot", col))
+                .layout(egui::Layout::left_to_right(egui::Align::Center));
+            let response = ui
+                .scope_builder(edit_ui, |ui| ui.add_enabled(enabled, edit))
+                .inner;
+            crate::layout_probe::record(&format!("datasheet.newrow.cell.{name}"), response.rect);
+            if autonumber && !row.disabled {
+                crate::layout_probe::record("datasheet.newrow.autonumber_gate", response.rect);
+                let _ =
+                    response.on_hover_text(t("Input is rejected — the engine assigns the value."));
+            } else if let Some(hover) = row.disabled_hover.as_deref() {
+                let _ = response.on_hover_text(hover);
+            } else if (response.has_focus() || response.lost_focus())
+                && ui.input(|i| i.key_pressed(egui::Key::Enter))
+            {
+                add = true;
+            }
+            ui.painter().line_segment(
+                [cell_rect.right_top(), cell_rect.right_bottom()],
+                egui::Stroke::new(1.0, tokens.border),
+            );
         };
-        let width = widths.get(col).copied().unwrap_or(DEFAULT_COLUMN_WIDTH);
-        let cell_rect = egui::Rect::from_min_size(
-            origin + egui::vec2(x, 0.0),
-            egui::vec2(width, row_height),
-        );
-        let Some(cell) = row.cells.get_mut(col) else {
-            return;
-        };
-        let autonumber = row.autonumber.get(col).copied().unwrap_or(false);
-        let enabled = !row.disabled && !autonumber;
-        let id = scope.with(("newrow.cell", col));
-        let edit = egui::TextEdit::singleline(cell)
-            .id(id)
-            .font(egui::TextStyle::Body)
-            .hint_text(name.as_str())
-            .desired_width((width - 4.0).max(1.0));
-        let edit_ui = egui::UiBuilder::new()
-            .max_rect(cell_rect)
-            .id_salt(("newrow.cell.slot", col))
-            .layout(egui::Layout::left_to_right(egui::Align::Center));
-        let response = ui
-            .scope_builder(edit_ui, |ui| {
-                ui.add_enabled(enabled, edit)
-            })
-            .inner;
-        crate::layout_probe::record(&format!("datasheet.newrow.cell.{name}"), response.rect);
-        if autonumber && !row.disabled {
-            crate::layout_probe::record("datasheet.newrow.autonumber_gate", response.rect);
-            let _ = response.on_hover_text(t("Input is rejected — the engine assigns the value."));
-        } else if let Some(hover) = row.disabled_hover.as_deref() {
-            let _ = response.on_hover_text(hover);
-        } else if (response.has_focus() || response.lost_focus())
-            && ui.input(|i| i.key_pressed(egui::Key::Enter))
-        {
-            add = true;
+        for col in 0..frozen.min(columns.len()) {
+            let x = SELECTOR_WIDTH + frozen_column_x(col, widths, scroll_x);
+            paint_cell(ui, x, col);
         }
-        ui.painter().line_segment(
-            [cell_rect.right_top(), cell_rect.right_bottom()],
-            egui::Stroke::new(1.0, tokens.border),
-        );
-    };
-    for col in 0..frozen.min(columns.len()) {
-        let x = SELECTOR_WIDTH + frozen_column_x(col, widths, scroll_x);
-        paint_cell(ui, x, col);
-    }
-    for col in visible_scrolled_range(scroll_x, body_viewport, widths, frozen) {
-        if col >= columns.len() {
-            break;
+        for col in visible_scrolled_range(scroll_x, body_viewport, widths, frozen) {
+            if col >= columns.len() {
+                break;
+            }
+            let x =
+                SELECTOR_WIDTH + frozen_total + scrolled_column_x(col, widths, frozen, scroll_x);
+            paint_cell(ui, x, col);
         }
-        let x = SELECTOR_WIDTH + frozen_total + scrolled_column_x(col, widths, frozen, scroll_x);
-        paint_cell(ui, x, col);
     }
-    drop(paint_cell);
     if add {
         (row.add)();
     }

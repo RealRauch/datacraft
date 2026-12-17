@@ -9,8 +9,7 @@ use eframe::egui;
 
 use datacraft_core::command::Command;
 use datacraft_core::grid::{
-    DEFAULT_COLUMN_WIDTH, frozen_column_x, frozen_width, scrolled_column_x,
-    visible_scrolled_range,
+    DEFAULT_COLUMN_WIDTH, frozen_column_x, frozen_width, scrolled_column_x, visible_scrolled_range,
 };
 use datacraft_core::snapshot::TabSnapshot;
 
@@ -95,94 +94,89 @@ pub(super) fn filter_row_ui(
     let body_viewport = (band_width - SELECTOR_WIDTH).max(0.0);
     let mut pending: Option<(usize, Option<String>)> = None;
     let scope = ui.scope_id();
-    let mut paint_cell = |ui: &mut egui::Ui, x: f32, col: usize| {
-        let Some(name) = columns.get(col) else {
-            return;
-        };
-        let width = widths.get(col).copied().unwrap_or(DEFAULT_COLUMN_WIDTH);
-        let rect = egui::Rect::from_min_size(
-            origin + egui::vec2(x + 1.0, 1.0),
-            egui::vec2((width - 2.0).max(1.0), band_h - 2.0),
-        );
-        let live = row.live.get(name).cloned().unwrap_or_default();
-        let Some(cell) = row.cells.get_mut(col) else {
-            return;
-        };
-        let id = scope.with(("filter-row", col));
-        let response = ui.put(
-            rect,
-            egui::TextEdit::singleline(cell)
-                .id(id)
-                .font(egui::TextStyle::Small)
-                .hint_text(tr("Filter {field}", &[("field", name)]))
-                .desired_width(rect.width()),
-        );
-        crate::layout_probe::record(&format!("datasheet.filter.{name}"), response.rect);
-        let (enter, escape) = ui.input(|i| {
-            (
-                i.key_pressed(egui::Key::Enter),
-                i.key_pressed(egui::Key::Escape),
-            )
-        });
-        let commit = |cell: &str| {
-            if cell.trim().is_empty() {
-                None
-            } else {
-                Some(cell.to_owned())
+    {
+        let mut paint_cell = |ui: &mut egui::Ui, x: f32, col: usize| {
+            let Some(name) = columns.get(col) else {
+                return;
+            };
+            let width = widths.get(col).copied().unwrap_or(DEFAULT_COLUMN_WIDTH);
+            let rect = egui::Rect::from_min_size(
+                origin + egui::vec2(x + 1.0, 1.0),
+                egui::vec2((width - 2.0).max(1.0), band_h - 2.0),
+            );
+            let live = row.live.get(name).cloned().unwrap_or_default();
+            let Some(cell) = row.cells.get_mut(col) else {
+                return;
+            };
+            let id = scope.with(("filter-row", col));
+            let response = ui.put(
+                rect,
+                egui::TextEdit::singleline(cell)
+                    .id(id)
+                    .font(egui::TextStyle::Small)
+                    .hint_text(tr("Filter {field}", &[("field", name)]))
+                    .desired_width(rect.width()),
+            );
+            crate::layout_probe::record(&format!("datasheet.filter.{name}"), response.rect);
+            let (enter, escape) = ui.input(|i| {
+                (
+                    i.key_pressed(egui::Key::Enter),
+                    i.key_pressed(egui::Key::Escape),
+                )
+            });
+            let commit = |cell: &str| {
+                if cell.trim().is_empty() {
+                    None
+                } else {
+                    Some(cell.to_owned())
+                }
+            };
+            if (response.has_focus() && (enter || escape)) || response.lost_focus() {
+                if escape {
+                    *cell = live;
+                } else {
+                    pending = Some((col, commit(cell)));
+                }
             }
         };
-        if response.has_focus() && (enter || escape) {
-            if escape {
-                *cell = live;
-            } else {
-                pending = Some((col, commit(cell)));
-            }
-        } else if response.lost_focus() {
-            if escape {
-                *cell = live;
-            } else {
-                pending = Some((col, commit(cell)));
-            }
-        }
-    };
 
-    let frozen_rect = egui::Rect::from_min_max(
-        origin,
-        egui::pos2(origin.x + SELECTOR_WIDTH + frozen_total, band.bottom()),
-    );
-    let mut frozen_ui = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(frozen_rect)
-            .id_salt("datasheet.filter.frozen"),
-    );
-    frozen_ui.set_clip_rect(frozen_rect.intersect(ui.clip_rect()));
-    for col in 0..frozen.min(columns.len()) {
-        let x = SELECTOR_WIDTH + frozen_column_x(col, widths, 0.0);
-        paint_cell(&mut frozen_ui, x, col);
-    }
-
-    let scrolled_rect = egui::Rect::from_min_max(
-        egui::pos2(origin.x + SELECTOR_WIDTH + frozen_total, origin.y),
-        band.right_bottom(),
-    );
-    if scrolled_rect.width() > 0.0 {
-        let mut scrolled_ui = ui.new_child(
+        let frozen_rect = egui::Rect::from_min_max(
+            origin,
+            egui::pos2(origin.x + SELECTOR_WIDTH + frozen_total, band.bottom()),
+        );
+        let mut frozen_ui = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(scrolled_rect)
-                .id_salt("datasheet.filter.scrolled"),
+                .max_rect(frozen_rect)
+                .id_salt("datasheet.filter.frozen"),
         );
-        scrolled_ui.set_clip_rect(scrolled_rect.intersect(ui.clip_rect()));
-        for col in visible_scrolled_range(scroll_x, body_viewport, widths, frozen) {
-            if col >= columns.len() {
-                break;
+        frozen_ui.set_clip_rect(frozen_rect.intersect(ui.clip_rect()));
+        for col in 0..frozen.min(columns.len()) {
+            let x = SELECTOR_WIDTH + frozen_column_x(col, widths, 0.0);
+            paint_cell(&mut frozen_ui, x, col);
+        }
+
+        let scrolled_rect = egui::Rect::from_min_max(
+            egui::pos2(origin.x + SELECTOR_WIDTH + frozen_total, origin.y),
+            band.right_bottom(),
+        );
+        if scrolled_rect.width() > 0.0 {
+            let mut scrolled_ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(scrolled_rect)
+                    .id_salt("datasheet.filter.scrolled"),
+            );
+            scrolled_ui.set_clip_rect(scrolled_rect.intersect(ui.clip_rect()));
+            for col in visible_scrolled_range(scroll_x, body_viewport, widths, frozen) {
+                if col >= columns.len() {
+                    break;
+                }
+                let x = SELECTOR_WIDTH
+                    + frozen_total
+                    + scrolled_column_x(col, widths, frozen, scroll_x);
+                paint_cell(&mut scrolled_ui, x, col);
             }
-            let x = SELECTOR_WIDTH
-                + frozen_total
-                + scrolled_column_x(col, widths, frozen, scroll_x);
-            paint_cell(&mut scrolled_ui, x, col);
         }
     }
-    drop(paint_cell);
     if let Some((column, criteria)) = pending {
         (row.commit)(column, criteria);
     }
@@ -197,15 +191,9 @@ mod tests {
         use crate::i18n::{Lang, lang_lock, set_lang, tr};
         let _guard = lang_lock();
         set_lang(Lang::English);
-        assert_eq!(
-            tr("Filter {field}", &[("field", "Id")]),
-            "Filter Id"
-        );
+        assert_eq!(tr("Filter {field}", &[("field", "Id")]), "Filter Id");
         set_lang(Lang::German);
-        assert_eq!(
-            tr("Filter {field}", &[("field", "Id")]),
-            "Filter Id"
-        );
+        assert_eq!(tr("Filter {field}", &[("field", "Id")]), "Filter Id");
         set_lang(Lang::English);
     }
 }

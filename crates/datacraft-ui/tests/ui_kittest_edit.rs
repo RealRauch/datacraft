@@ -249,19 +249,8 @@ fn read_only_sources_never_arm_the_cell_editor() {
         "a read-only source never edits through the cell"
     );
     assert_eq!(harness.state().snapshot().undo_depth, 0);
-    // An armed editor is a TextInput widget; the painted cells are
-    // Labels and never appear as one.
-    let editors: Vec<String> = harness
-        .root()
-        .children_recursive()
-        .filter_map(|node| {
-            let n = node.accesskit_node();
-            (format!("{:?}", n.role()) == "TextInput" && !n.is_disabled())
-                .then(|| n.value().unwrap_or_default().to_owned())
-        })
-        .collect();
     assert!(
-        editors.is_empty(),
-        "no cell editor is armed on a read-only source: {editors:?}"
+        harness.state_mut().cell_edit_parts(tab).is_none(),
+        "no in-place cell editor is armed on a read-only source"
     );
 }
