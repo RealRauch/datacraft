@@ -1,9 +1,7 @@
 //! The AutoNumber new-record gate (step 91.6, item M114): engine-assigned
 //! columns render disabled before input. The gate's rect rides the
-//! layout probe under `datasheet.newrow.autonumber_gate` — the trailing
-//! row sits below the a11y fold in headless harnesses, so presence/absence
-//! of the probe is the honest seam. The hint strings are pinned in the
-//! crate's unit tests (`trailing.rs`).
+//! layout probe under `datasheet.newrow.autonumber_gate`. The hint strings
+//! are pinned in the crate's unit tests (`new_row.rs`).
 
 use datacraft_core::command::Command;
 use datacraft_core::port::MockPort;

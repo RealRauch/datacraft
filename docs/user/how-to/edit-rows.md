@@ -6,8 +6,8 @@ atomic write. It uses the **Bikes** table of the Bike Shop sample.
 ## Before you start
 
 Open Bike Shop and double-click **Bikes** in the navigation pane. The
-datasheet shows one row per bike and a highlighted empty row at the
-bottom for the next record.
+datasheet shows one row per bike and, as the last row of the grid, an
+asterisk row for the next record.
 
 Editing a row is not a spreadsheet edit: on a Jet/ACE or SQLite source
 the changes collect in a pending batch until you commit them. A source
@@ -26,15 +26,21 @@ database, so leave it empty on a new record.
 
 ## Add a record
 
-1. Click the highlighted empty row at the bottom of the grid.
-2. Fill the cells you need; `Enter` moves through them.
-3. Commit the new row. A required field refuses a blank value instead of
-   storing it.
+1. Click into the asterisk row at the bottom of the grid — the last row
+   after the records; in an empty table it sits directly under the
+   column headers and filter row.
+2. Fill the cells you need; `Tab` moves through them. AutoNumber cells
+   stay disabled — the engine assigns the value.
+3. Press `Enter` in any cell (or click the `*` row selector) to add the
+   record. A required field refuses a blank value instead of storing it;
+   on a source with atomic batches the record stages into the pending
+   set until you apply the batch.
 
-If the table has more than 1 000 rows, the grid opens from a bounded
-window and loads more as you scroll. That windowed mode is browsing
-only — no editor, sort or filter. **Load all rows** upgrades the tab to
-the full editable datasheet.
+A table with more than 1 000 rows opens from a bounded window and loads
+more as you scroll. That windowed mode is browsing only — no editor or
+sort; its inline filter row is available, and confirming a criterion or
+choosing **Load all rows** upgrades the tab to the full editable
+datasheet.
 
 ## Delete a record
 

@@ -75,9 +75,9 @@ have the ribbon show its key tips.
 
 1. Double-click **Customers** in the navigation pane.
 
-The table opens in the datasheet: a header row of field names, one row per
-record, and a highlighted empty row at the bottom where the next record
-would go.
+The table opens in the datasheet: a header row of field names, the inline
+filter row, one row per record, and the asterisk row at the bottom where
+the next record goes.
 
 A few things behave differently from a spreadsheet, on purpose:
 
@@ -87,9 +87,10 @@ A few things behave differently from a spreadsheet, on purpose:
 - **`(NULL)` means no value.** It is not an empty string, and the two stay
   distinguishable everywhere — in filters, exports and expressions.
 - **Sorting and filtering live on the column header.** Click a header to
-  sort ascending, again for descending, a third time to clear; open its
-  menu to sort explicitly, freeze the column, filter by a value from that
-  column's own list, or open the filter builder.
+  sort ascending, again for descending, a third time to clear; type in
+  the inline filter row under the headers, or open the header menu to sort
+  explicitly, freeze the column, filter by a value from that column's own
+  list, or open the filter builder.
 - **The status bar counts your filters** and removes them again with one
   click.
 

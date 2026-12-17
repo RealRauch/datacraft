@@ -8,6 +8,7 @@ Button|Click to Add|
 Button|     1|
 Label||1
 Label||alpha
+Button|Add record|
 Button|Back| disabled
 Button|Forward| disabled
 Label||1 row
@@ -17,8 +18,3 @@ Button|Export CSV…|
 Button|Export JSON…|
 Button|Export XLSX…|
 Button|Export ODS…|
-Label||*
-TextRun||*
-Button|Add record|
-Label||Empty cells are Null; AutoNumber cells reject input — the engine assigns the value.
-TextRun||Empty cells are Null; AutoNumber cells reject input — the engine assigns the value.

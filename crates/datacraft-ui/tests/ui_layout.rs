@@ -183,29 +183,71 @@ fn filled_datasheet_app() -> App {
     app
 }
 
-/// The datasheet's trailing panels — the row-count label, the new-record
-/// edit row and the Add-record button — stay above the status bar (step
-/// 48.2, M61): the grid must reserve their space budget instead of
-/// consuming the full workspace height and pushing them behind the
-/// footer. With the row behind the status bar the add path is
-/// unreachable — the user could not add a record at all (report
-/// 2026-11-07).
+/// The datasheet's footer rows — the row-count label and the export
+/// buttons — stay above the status bar (step 48.2, M61; the new-record
+/// row moved into the grid in phase 162, M190): the grid must reserve the
+/// footer's space budget instead of consuming the full workspace height
+/// and pushing them behind the footer.
 #[test]
-fn datasheet_trailing_elements_stay_above_the_status_bar() {
+fn datasheet_footer_rows_stay_above_the_status_bar() {
     for size in [egui::vec2(1280.0, 800.0), egui::vec2(960.0, 600.0)] {
         let (rects, _dump) = shell_frame(filled_datasheet_app(), size);
         let status = panel_rect(&rects, "shell.status_panel");
-        for id in [
-            "datasheet.row_count",
-            "datasheet.new_row_cells",
-            "datasheet.new_row_add",
-        ] {
-            let rect = panel_rect(&rects, id);
-            assert!(
-                rect.bottom() <= status.top() + 1.0,
-                "{id} paints at {rect:?}, below the status bar top ({status:?}) at {size:?} — the new-record row is unreachable (M61)"
-            );
-        }
+        let rect = panel_rect(&rects, "datasheet.row_count");
+        assert!(
+            rect.bottom() <= status.top() + 1.0,
+            "datasheet.row_count paints at {rect:?}, below the status bar top ({status:?}) at {size:?}"
+        );
+    }
+}
+
+/// An app with one ServiceOrders record open — its asterisk row is visible
+/// at the bottom of the grid viewport.
+fn short_datasheet_app() -> App {
+    let mut port = MockPort::with_tables(vec![TableDef::new(
+        "ServiceOrders",
+        vec![
+            FieldDef::new("Id", FieldKind::Number(NumericKind::LongInteger)),
+            FieldDef::new("Description", FieldKind::Text { max_len: 50 }),
+        ],
+    )]);
+    port.with_row_data(
+        "ServiceOrders",
+        vec![vec![
+            FieldValue::Integer(1),
+            FieldValue::Text("service order 1".to_owned()),
+        ]],
+    );
+    let mut app = App::new(Box::new(port));
+    app.dispatch(Command::OpenDatabase {
+        path: "database.mdb".into(),
+        password: None,
+        source: None,
+    });
+    app.dispatch(Command::OpenObject(datacraft_core::ObjectId::new(
+        datacraft_core::ObjectKind::Table,
+        "ServiceOrders",
+    )));
+    app
+}
+
+/// The asterisk new-record row is the last grid row inside the workspace
+/// viewport and stays above the status bar (phase 162, item M190).
+#[test]
+fn the_asterisk_new_record_row_stays_inside_the_workspace() {
+    for size in [egui::vec2(1280.0, 800.0), egui::vec2(960.0, 600.0)] {
+        let (rects, _dump) = shell_frame(short_datasheet_app(), size);
+        let status = panel_rect(&rects, "shell.status_panel");
+        let workspace = panel_rect(&rects, "shell.workspace_panel");
+        let row = panel_rect(&rects, "datasheet.new_row_cells");
+        assert!(
+            row.bottom() <= status.top() + 1.0,
+            "datasheet.new_row_cells paints at {row:?}, below the status bar top ({status:?}) at {size:?}"
+        );
+        assert!(
+            row.top() >= workspace.top() - 1.0,
+            "datasheet.new_row_cells paints at {row:?}, above the workspace top ({workspace:?}) at {size:?}"
+        );
     }
 }
 
