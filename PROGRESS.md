@@ -186,6 +186,7 @@
 
 
 
+
 ---
 
 ## Progress
@@ -871,3 +872,5 @@
 | 162.5 | Documentation (FEATURES/COMPATIBILITY/CHANGELOG), canonical verification set and phase gate | ✅ |
 | 163.1 | M188: route both backstage Close Database call sites through the staged-edit close guard (CloseScope variant) and keep a cancelled Save page in place | ✅ |
 | 163.2 | M188: kittest the confirm/discard/cancel paths, documentation, canonical verification set and phase gate | ✅ |
+| 164.1 | M191: make the AppImage AppDir root and all directories world-traversable (0755) with AppRun executable, extend the smoke to assert it, and restore the README H1 headline | ✅ |
+| 164.2 | M191: documentation (PUBLISHING/COMPATIBILITY/CHANGELOG), canonical verification set and phase gate | ✅ |

@@ -97,6 +97,14 @@ crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com)
   (phase 135, M156).
 
 ### Fixed
+- packaging: the Linux AppImage AppDir is normalized to world-traversable
+  0755 directories and 0644 files (`AppRun` and the three binaries 0755)
+  before `appimagetool` packs it, so Firejail and the AppImage catalog test
+  can execute `AppRun` instead of answering `Permission denied`;
+  `smoke-appimage.sh` now checks the SquashFS directory modes and AppRun
+  executable bit. The README carries a visible `# DataCraft` headline so
+  the catalog name check agrees with the repository and AppImage name
+  (phase 164, M191).
 - ui: the backstage Close Database paths (Home and Save pages) route
   through the staged-edit close guard: closing with pending datasheet edits
   asks first, a confirmation applies the batches before closing, and a

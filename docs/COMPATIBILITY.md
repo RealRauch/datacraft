@@ -95,6 +95,15 @@ first-run prompts are documented here rather than removed.
 | `datacraft-<version>-setup.exe` (Windows) | SmartScreen: "Windows protected your PC" | **More info** → **Run anyway** |
 | `datacraft-<version>-x86_64-pc-windows-msvc.zip` | SmartScreen/antivirus on extraction | same; compare the SHA-256 first |
 | `datacraft-<version>-x86_64.AppImage` (Linux) | none (no signature, checksums only) | make it executable; `libfuse2`, or `--appimage-extract-and-run` |
+
+**AppImage sandbox permissions (phase 164, M191).** The AppImage's SquashFS
+root and every directory are 0755, regular files 0644, and `AppRun` plus the
+three binaries 0755 before `appimagetool` packs them. `smoke-appimage.sh`
+asserts the SquashFS directory modes and the `AppRun` executable bit, so
+privilege-dropping sandboxes (the AppImage catalog's Firejail test) can
+traverse the image and start the desktop shell; the README's visible
+`# DataCraft` headline agrees with the repository and AppImage name. The
+glibc 2.35 requirement is the documented Ubuntu 22.04 build baseline.
 | `datacraft-<version>-aarch64-apple-darwin.tar.gz` (macOS) | no bundle approval: the archive is a plain binary, not a `.app` (the `.app`/`.dmg` is the documented M147 deferral) | if the quarantined binary is refused, `xattr -d com.apple.quarantine ./datacraft`; Intel Macs build from source |
 
 **Signing insertion points.** Windows: the release workflow's Windows leg,

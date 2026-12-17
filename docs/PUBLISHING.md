@@ -203,6 +203,17 @@ installer smokes, and collects the `*.zip`/`*.tar.gz`/`*.AppImage`/`*.exe`
 sha256 sums into `checksums-sha256.txt` on the draft release; the checklist
 above matches that order. No workflow change was needed for this phase.
 
+**AppImage catalog permissions (2026-12-17, M191).** `build-appimage.sh`
+normalizes the AppDir to 0755 directories, 0644 regular files and 0755
+`AppRun` plus the three binaries - `mktemp -d` otherwise leaves the root
+directory 0700 and sandboxed launchers such as the AppImage catalog's
+Firejail test answer `AppRun: Permission denied`. `smoke-appimage.sh` checks
+the SquashFS directory modes and `AppRun` executable bit (when `unsquashfs`
+is available) in addition to extracting and running the bundled CLI. The
+README keeps its visible `# DataCraft` headline so the catalog name check
+agrees with the repository and AppImage name; the glibc 2.35 note is the
+documented Ubuntu 22.04 baseline.
+
 ## Repository settings (before the visibility switch)
 
 Recorded decisions (H49, step 37.4). These are GitHub-side settings; they are
