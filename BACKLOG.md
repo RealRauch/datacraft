@@ -1,4 +1,4 @@
-# BACKLOG.md — Open items (As of: 2026-12-17T19:40)
+# BACKLOG.md — Open items (As of: 2026-12-17T19:44)
 
 > **This file contains only OPEN items.** Completed items are moved to `docs/archive/BACKLOG_ARCHIVE.md` unchanged after completion; this file keeps only a one-liner per item in the Done Index (below). Findings/fix-ideas/decisions are not deleted — moved to the archive.
 > Legend: 🔴 critical · 🟠 high · 🟡 medium · 🟢 low · 🔵 test gap
@@ -108,6 +108,7 @@
 - **Approach:** Render a filter row under the header band, aligned with the columns, using the same frozen-column and horizontal-scroll placement as the headers. One single-line input per column, bound to the existing per-column criteria map: confirming dispatches `SetTableFilter`, clearing the input removes that column's filter through the same command path. Keep the existing dialogs, value list and builder as the advanced path, and keep the header funnel and status-bar chip truthful. State stays session-only presentation state, no new backend semantics. Add i18n strings, a kittest pin and the handbook update; decide the windowed (>1000 rows) behaviour where sort and filter are currently disabled.
 - **Acceptance:** A datasheet shows a filter input under every column header (frozen/scrolling with its column); typing a criterion and confirming filters the rows through the existing core path; clearing the input removes that column's filter; the header funnel and status-bar chip reflect the active filters; the header menu and dialogs keep working; kittest pin and canonical verification set green.
 - **Found:** GitHub issue #2 (2026-12-09), triaged 2026-12-17.
+- **Source:** https://github.com/RealRauch/datacraft/issues/2 (claimed there; close the issue when the item closes).
 
 ### [ ] M190 — Datasheet new-record entry as the last grid row (Access asterisk row, issue #3) — 🟡
 - **Location:** `crates/datacraft-ui/src/datasheet/trailing.rs` (`new_row_ui`, `trailing_ui`, `reserve_height`), `crates/datacraft-ui/src/datasheet/mod.rs` (grid height and trailing call), `grid.rs` row pass, `app/grid_state.rs` (`new_row_cells`), `flows_datasheet.rs` (`insert_new_row`), layout probe pins and handbook screenshots.
@@ -115,6 +116,7 @@
 - **Approach:** Render the new-record entry as an additional trailing row inside the grid viewport, directly after the last displayed record (and directly under the header for an empty table), scrolling with the body and honouring frozen columns and column widths. Reuse the buffered `new_row_cells` and `insert_new_row` path, the AutoNumber disabled gate, the read-only and submission-in-flight gating and the pending-batch semantics; keep the entry non-record for cursor, selection and delete math over `row_count`. Remove or shrink the trailing panel and its `reserve_height` budget, update the M61/H61 layout pins, snapshots/screenshots and the handbook text.
 - **Acceptance:** For a writable table the datasheet's last row is the editable asterisk new-record row (empty table: directly under the header); entering cells and confirming inserts through the existing command path; AutoNumber cells and the read-only/submission gates behave as before; the footer rows no longer carry the entry strip; kittest pins updated; canonical verification set green.
 - **Found:** GitHub issue #3 (2026-12-09), triaged 2026-12-17.
+- **Source:** https://github.com/RealRauch/datacraft/issues/3 (claimed there; close the issue when the item closes).
 
 
 
