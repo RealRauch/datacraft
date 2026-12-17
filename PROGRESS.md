@@ -21,6 +21,30 @@
 - **111.1 Driver crate skeleton datacraft-pg (ADR-7; Medium gate: crate + postgres dependency) — deferred indefinitely (M167)**
 - **111.2 Read path: catalog, schema mapping, row windows; credentials via UI prompt or headless env, never persisted — deferred indefinitely (M167)**
 - **111.3 Composition, UI honesty, wire parity, documentation and phase gate — deferred indefinitely (M167)**
+### Phase 161 — Screenshot update upload fix (K6)
+
+**Scope (Steps):**
+
+- **161.1 K6: fix the update-mode artifact upload condition in .github/workflows/screenshots.yml so update=true uploads the rendered PNGs (High gate: workflow file)**
+- **161.2 K6: dispatch acceptance evidence (update=true uploads handbook-screenshots, plain push skips), docs_validate and phase gate**
+### Phase 162 — Datasheet inline filter row and asterisk record row (M189, M190)
+
+**Scope (Steps):**
+
+- **162.1 M189: datasheet inline per-column filter row under the headers through SetTableFilter/ClearTableFilters, frozen/scroll placement and truthfulness of header funnel and status chip**
+- **162.2 M189: windowed (>1000 rows) behaviour decision, kittest pin, i18n and handbook update**
+- **162.3 M190: render the editable new-record entry as the last grid row (Access asterisk row) inside the viewport with existing pending/read-only/AutoNumber gating**
+- **162.4 M190: update layout pins, snapshots/screenshots and handbook text; remove or shrink the trailing panel and reserve_height budget**
+- **162.5 Documentation (FEATURES/COMPATIBILITY/CHANGELOG), canonical verification set and phase gate**
+### Phase 163 — Backstage Close Database staged-edit guard (M188)
+
+**Scope (Steps):**
+
+- **163.1 M188: route both backstage Close Database call sites through the staged-edit close guard (CloseScope variant) and keep a cancelled Save page in place**
+- **163.2 M188: kittest the confirm/discard/cancel paths, documentation, canonical verification set and phase gate**
+
+
+
 
 
 
@@ -859,3 +883,12 @@
 | 160.2 | M183: implement the chosen owner-page load path with identical native-query and snapshot results | ✅ |
 | 160.3 | M183: 1M open benchmark re-measurement (low single-digit work, end-to-end under 20 ms) and docs/BENCHMARKS.md record | ✅ |
 | 160.4 | Documentation, canonical verification set, phase gate and the PLAYBOOK §8 retrospective checkpoint (phase 160, L30 band review) | ✅ |
+| 161.1 | K6: fix the update-mode artifact upload condition in .github/workflows/screenshots.yml so update=true uploads the rendered PNGs (High gate: workflow file) | ⬜ |
+| 161.2 | K6: dispatch acceptance evidence (update=true uploads handbook-screenshots, plain push skips), docs_validate and phase gate | ⬜ |
+| 162.1 | M189: datasheet inline per-column filter row under the headers through SetTableFilter/ClearTableFilters, frozen/scroll placement and truthfulness of header funnel and status chip | ⬜ |
+| 162.2 | M189: windowed (>1000 rows) behaviour decision, kittest pin, i18n and handbook update | ⬜ |
+| 162.3 | M190: render the editable new-record entry as the last grid row (Access asterisk row) inside the viewport with existing pending/read-only/AutoNumber gating | ⬜ |
+| 162.4 | M190: update layout pins, snapshots/screenshots and handbook text; remove or shrink the trailing panel and reserve_height budget | ⬜ |
+| 162.5 | Documentation (FEATURES/COMPATIBILITY/CHANGELOG), canonical verification set and phase gate | ⬜ |
+| 163.1 | M188: route both backstage Close Database call sites through the staged-edit close guard (CloseScope variant) and keep a cancelled Save page in place | ⬜ |
+| 163.2 | M188: kittest the confirm/discard/cancel paths, documentation, canonical verification set and phase gate | ⬜ |

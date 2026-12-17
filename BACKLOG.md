@@ -1,4 +1,4 @@
-# BACKLOG.md — Open items (As of: 2026-12-17T19:44)
+# BACKLOG.md — Open items (As of: 2026-12-17T20:42)
 
 > **This file contains only OPEN items.** Completed items are moved to `docs/archive/BACKLOG_ARCHIVE.md` unchanged after completion; this file keeps only a one-liner per item in the Done Index (below). Findings/fix-ideas/decisions are not deleted — moved to the archive.
 > Legend: 🔴 critical · 🟠 high · 🟡 medium · 🟢 low · 🔵 test gap
@@ -22,6 +22,7 @@
 - **Approach:** Compare without string coercion (`inputs.update` alone, or `inputs.update == true`), or read the input through an env passthrough like the render step does. High gate: the edit touches `.github/workflows/*`.
 - **Acceptance:** A dispatch with `update: true` uploads the `handbook-screenshots` artifact containing all rendered PNGs; a plain push run still skips the upload step.
 - **Found:** phase 157 phase-gate CI (the drift refresh), 2026-12-17.
+- **Packaged:** phase 161 (2026-12-17, steps 161.1–161.2)
 
 
 
@@ -76,6 +77,7 @@
 - **Problem:** Step 156.1 routed the five tab-close intents, Ctrl+W and the window close through the staged-edit guard (M181), but the backstage Close Database action still dispatches `Command::CloseDatabase` directly — `maintain_submissions` clears every edit buffer on `DatabaseClosed`, so staged datasheet edits are silently dropped on this path too. Found while implementing 156.1 (the same close-path audit), 2026-12-16.
 - **Approach:** Route both backstage call sites through the close guard (a `CloseScope` variant ending in `CloseDatabase`); the save-page site must move its backstage-page reset behind the answer so a cancel stays on the Save page.
 - **Acceptance:** Closing the database with staged datasheet edits asks; a cancel keeps the database open with the batch; a confirmation applies the batches first; a kittest pins the path.
+- **Packaged:** phase 163 (2026-12-17, steps 163.1–163.2)
 
 ### [ ] M189 — Datasheet inline filter row under the column headers (per-column inputs, issue #2) — 🟡
 - **Location:** `crates/datacraft-ui/src/datasheet/header.rs`, `grid.rs`, `mod.rs` (header band and grid), `filter_dialog.rs` / `filter_value.rs` / `filter_builder.rs` (current filter surfaces), `datacraft-core` table view state (`SetTableFilter` / `ClearTableFilters`), i18n catalogs, `docs/user/how-to/sort-filter-find.md`.
@@ -84,6 +86,7 @@
 - **Acceptance:** A datasheet shows a filter input under every column header (frozen/scrolling with its column); typing a criterion and confirming filters the rows through the existing core path; clearing the input removes that column's filter; the header funnel and status-bar chip reflect the active filters; the header menu and dialogs keep working; kittest pin and canonical verification set green.
 - **Found:** GitHub issue #2 (2026-12-09), triaged 2026-12-17.
 - **Source:** https://github.com/RealRauch/datacraft/issues/2 (claimed there; close the issue when the item closes).
+- **Packaged:** phase 162 (2026-12-17, steps 162.1–162.2)
 
 ### [ ] M190 — Datasheet new-record entry as the last grid row (Access asterisk row, issue #3) — 🟡
 - **Location:** `crates/datacraft-ui/src/datasheet/trailing.rs` (`new_row_ui`, `trailing_ui`, `reserve_height`), `crates/datacraft-ui/src/datasheet/mod.rs` (grid height and trailing call), `grid.rs` row pass, `app/grid_state.rs` (`new_row_cells`), `flows_datasheet.rs` (`insert_new_row`), layout probe pins and handbook screenshots.
@@ -92,6 +95,7 @@
 - **Acceptance:** For a writable table the datasheet's last row is the editable asterisk new-record row (empty table: directly under the header); entering cells and confirming inserts through the existing command path; AutoNumber cells and the read-only/submission gates behave as before; the footer rows no longer carry the entry strip; kittest pins updated; canonical verification set green.
 - **Found:** GitHub issue #3 (2026-12-09), triaged 2026-12-17.
 - **Source:** https://github.com/RealRauch/datacraft/issues/3 (claimed there; close the issue when the item closes).
+- **Packaged:** phase 162 (2026-12-17, steps 162.3–162.4)
 
 
 
