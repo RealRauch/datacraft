@@ -9,6 +9,19 @@ crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com)
 *Next version: 0.2.5 (patch).*
 
 ### Added
+- ui: the datasheet carries an always-visible inline filter row under the
+  column headers - one input per column aligned with the frozen/scrolled
+  column placement, confirming a criterion through `SetTableFilter` on Enter
+  or focus loss, clearing the input to remove that column's filter, with the
+  header funnel and status chip staying truthful; the windowed grid shows
+  the row too and a confirmed criterion upgrades the tab to the full
+  datasheet (phase 162, M189).
+- ui: the new-record entry is the Access-style asterisk row inside the grid
+  viewport - the last row after the records (first body row when the table
+  is empty), scrolling and freezing with the columns; Enter or the `*`
+  selector inserts through the existing `insert_new_row` path while
+  AutoNumber, read-only and in-flight submission gates disable the cells,
+  and the old footer strip is gone (phase 162, M190).
 - query/core: shadow SQL streams bounded `WINDOW_ROWS` windows into a
   throwaway temp-file SQLite database with a bounded cache and removes the
   file on every outcome; QBE, distinct values, export and the datasheet's
@@ -84,14 +97,23 @@ crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com)
   (phase 135, M156).
 
 ### Fixed
-- jet: a write batch into a table without a primary key (but with a unique
-  column) no longer refuses the second insert with an empty-tuple primary-key
-  violation - every row of the batch persists (phase 157, M187).
+- ui: the backstage Close Database paths (Home and Save pages) route
+  through the staged-edit close guard: closing with pending datasheet edits
+  asks first, a confirmation applies the batches before closing, and a
+  cancel keeps the database, its batch and the Save page in place
+  (phase 163, M188).
 - ui: closing a tab, the tabs to one side, all tabs or the window with staged
   datasheet edits asks first - a confirmation applies the pending batches and
   then closes, a cancel keeps the tab(s) and their batch; no close path
   discards staged work silently any more (phase 156, M181; the backstage
-  Close Database path stays open as M188).
+  Close Database path follows in phase 163, M188).
+- ci: the screenshots workflow compares the typed boolean `inputs.update`
+  directly again, so an update dispatch uploads the rendered
+  `handbook-screenshots` artifact while plain push runs skip the upload
+  (phase 161, K6).
+- jet: a write batch into a table without a primary key (but with a unique
+  column) no longer refuses the second insert with an empty-tuple primary-key
+  violation - every row of the batch persists (phase 157, M187).
 - jet: index-range lookups answer `None` for two open bounds instead of panicking, WHERE detection is
   ASCII-safe and whitespace-aware, and a corrupt index read propagates instead of
   silently degrading to a full scan; the interior descent binary-searches its separators and the
