@@ -112,55 +112,68 @@ pub(crate) fn windowed_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
     let mut visible = None;
     let mut on_select = |row: usize| selected = Some(row);
     let mut on_visible = |first: usize, last: usize| visible = Some((first, last));
-    crate::datasheet::grid_ui(
-        ui,
-        Grid {
-            metrics: GridMetrics::default(),
-            columns: &columns,
-            body: &body,
-            cursor: app.record_cursor(tab.id),
-            selection: &selection,
-            widths: &mut widths,
-            sort_orders: &sorts,
-            filters: &filters,
-            follow_targets: &no_targets,
-            follow_counts: &no_counts,
-            id_salt: format!("windowed.{}", tab.ui_test_id),
-            frozen: 0,
-            delete_reason: None,
-            edit: None,
-            edit_restricted: true,
-            pending: &pending,
-            locked: true,
-            max_height: None,
-            trailing_width: None,
-            context_cell: false,
-            context_header_col: None,
-            keyboard_focus: None,
-        },
-        GridCallbacks {
-            on_select: &mut on_select,
-            on_selection: None,
-            on_select_column: None,
-            on_copy: None,
-            on_paste: None,
-            on_fill: None,
-            on_clear: None,
-            on_zoom: None,
-            on_sort: None,
-            on_freeze: None,
-            on_delete: None,
-            on_edit: None,
-            on_filter_dialog: None,
-            on_value_list: None,
-            on_move_column: None,
-            on_visible_rows: Some(&mut on_visible),
-            on_follow: None,
-            on_follow_menu: None,
-            filter_builder: None,
-            on_field: None,
-        },
-    );
+    let mut filter_cells = crate::datasheet::filter_row::seed_cells(app, tab, &columns);
+    let mut filter_intent: Option<(usize, Option<String>)> = None;
+    {
+        let mut on_filter_commit = |column: usize, criteria: Option<String>| {
+            filter_intent = Some((column, criteria));
+        };
+        crate::datasheet::grid_ui(
+            ui,
+            Grid {
+                metrics: GridMetrics::default(),
+                columns: &columns,
+                body: &body,
+                cursor: app.record_cursor(tab.id),
+                selection: &selection,
+                widths: &mut widths,
+                sort_orders: &sorts,
+                filters: &filters,
+                follow_targets: &no_targets,
+                follow_counts: &no_counts,
+                id_salt: format!("windowed.{}", tab.ui_test_id),
+                frozen: 0,
+                delete_reason: None,
+                edit: None,
+                edit_restricted: true,
+                pending: &pending,
+                locked: true,
+                max_height: None,
+                trailing_width: None,
+                context_cell: false,
+                context_header_col: None,
+                filter_row: Some(crate::datasheet::grid_model::FilterRow {
+                    cells: &mut filter_cells,
+                    live: &tab.filters,
+                    commit: &mut on_filter_commit,
+                }),
+                keyboard_focus: None,
+            },
+            GridCallbacks {
+                on_select: &mut on_select,
+                on_selection: None,
+                on_select_column: None,
+                on_copy: None,
+                on_paste: None,
+                on_fill: None,
+                on_clear: None,
+                on_zoom: None,
+                on_sort: None,
+                on_freeze: None,
+                on_delete: None,
+                on_edit: None,
+                on_filter_dialog: None,
+                on_value_list: None,
+                on_move_column: None,
+                on_visible_rows: Some(&mut on_visible),
+                on_follow: None,
+                on_follow_menu: None,
+                filter_builder: None,
+                on_field: None,
+            },
+        );
+    }
+    crate::datasheet::filter_row::finish(app, tab, &columns, &filter_cells, filter_intent);
     if let Some(row) = selected {
         app.set_record_cursor(tab.id, row, total);
     }

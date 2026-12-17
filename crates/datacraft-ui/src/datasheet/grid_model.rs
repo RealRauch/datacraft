@@ -79,11 +79,24 @@ pub(crate) struct Grid<'a> {
     /// The keyboard's header-menu request (step 156.2, item M182): the
     /// named column's header menu opens this frame.
     pub context_header_col: Option<usize>,
+    /// The datasheet's inline per-column filter row (phase 162, item
+    /// M189); `None` on grids without table filters (query/view results).
+    pub filter_row: Option<FilterRow<'a>>,
     /// Reports whether the grid's focus anchor holds real keyboard
     /// focus (step 156.2, item M182) — the datasheet host stores it for
     /// the next frame's context-menu resolution; `None` keeps embedder
     /// grids out of the keyboard path.
     pub keyboard_focus: Option<&'a mut bool>,
+}
+
+/// One row's inline filter inputs (phase 162, item M189): one editable
+/// cell per displayed column, seeded from the live criteria and committed
+/// on Enter or focus loss. `commit` reports `(display column, criteria)`;
+/// `None` criteria clears that column's filter.
+pub(crate) struct FilterRow<'a> {
+    pub cells: &'a mut [String],
+    pub live: &'a std::collections::BTreeMap<String, String>,
+    pub commit: &'a mut dyn FnMut(usize, Option<String>),
 }
 
 /// The armed in-place cell editor (step 40.4, item L23): the cell being

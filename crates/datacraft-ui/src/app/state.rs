@@ -123,6 +123,10 @@ pub struct DatasheetUiState {
     /// The open view editor draft (step 71.2, item M93).
     pub(crate) view_draft: Option<crate::views_window::ViewDraft>,
     pub(super) filter_drafts: HashMap<(TabId, usize), String>,
+    /// Typed but unconfirmed drafts of the inline filter row, keyed by tab
+    /// and field name (phase 162, item M189): session-only presentation
+    /// state; a confirmed criterion clears its draft.
+    pub(super) filter_row_drafts: HashMap<(TabId, String), String>,
     pub(super) filter_dialog: HashMap<TabId, usize>,
     /// The open value list of the column header (phase 101, step 101.2;
     /// item M132) — filled by the `ColumnValuesListed` event.

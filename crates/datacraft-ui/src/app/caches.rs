@@ -44,6 +44,9 @@ impl App {
             self.datasheet.load_errors.remove(&tab_id);
             self.datasheet.new_row.remove(&tab_id);
             self.datasheet.column_widths.remove(&tab_id);
+            self.datasheet
+                .filter_row_drafts
+                .retain(|(id, _), _| *id != tab_id);
             self.designer.previews.remove(&tab_id);
             self.datasheet.record_cursor.remove(&tab_id);
             self.designer.design_selection.remove(&tab_id);
@@ -71,6 +74,7 @@ impl App {
             self.designer.previews.clear();
             self.datasheet.new_row.clear();
             self.datasheet.column_widths.clear();
+            self.datasheet.filter_row_drafts.clear();
         }
         if events.iter().any(|e| matches!(e, Event::DatabaseClosed)) {
             self.tools.vba_analysis = None;

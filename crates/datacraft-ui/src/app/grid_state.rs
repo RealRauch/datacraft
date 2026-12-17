@@ -289,6 +289,30 @@ impl App {
             .insert((tab_id, column), criteria);
     }
 
+    /// Typed, unconfirmed inline filter-row text of one field (phase 162,
+    /// item M189); `None` seeds the row from the live column filter.
+    pub(crate) fn filter_row_draft(&self, tab_id: TabId, field: &str) -> Option<String> {
+        self.datasheet
+            .filter_row_drafts
+            .get(&(tab_id, field.to_owned()))
+            .cloned()
+    }
+
+    /// Stores one inline filter-row draft.
+    pub(crate) fn set_filter_row_draft(&mut self, tab_id: TabId, field: &str, text: String) {
+        self.datasheet
+            .filter_row_drafts
+            .insert((tab_id, field.to_owned()), text);
+    }
+
+    /// Clears one inline filter-row draft (after confirmation or when the
+    /// input matches the live filter again).
+    pub(crate) fn clear_filter_row_draft(&mut self, tab_id: TabId, field: &str) {
+        self.datasheet
+            .filter_row_drafts
+            .remove(&(tab_id, field.to_owned()));
+    }
+
     /// Buffered new-field name of a design tab (step 24.3, M9).
     pub fn design_new_field(&self, tab_id: TabId) -> String {
         self.designer

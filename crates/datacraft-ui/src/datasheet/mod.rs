@@ -25,11 +25,13 @@ use crate::theme::tokens;
 mod body;
 mod filter_builder;
 pub(crate) mod filter_dialog;
+mod filter_row;
 pub(crate) mod filter_value;
 pub(crate) mod follow;
 mod grid;
 mod grid_cells;
 mod grid_header;
+mod grid_intents;
 mod grid_keys;
 mod grid_model;
 mod header;
@@ -184,6 +186,7 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
     // rename (double click) and the trailing "Click to Add" column. The
     // capability is read before the editor borrow below.
     let can_alter = post_grid::can_alter(app, tab);
+    let mut filter_cells = filter_row::seed_cells(app, tab, &columns);
     let editor = app.cell_edit_parts(tab.id);
     let edit = editor.map(|(row, col, buffer)| CellEditSlot { row, col, buffer });
     let mut selected = None;
@@ -211,6 +214,7 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
     let mut on_field = |op| field_intents.record(op);
     let field_callback: Option<&mut dyn FnMut(post_grid::FieldOp)> =
         if can_alter { Some(&mut on_field) } else { None };
+    let mut filter_intent: Option<(usize, Option<String>)> = None;
     {
         let mut on_select = |row: usize| selected = Some(row);
         let mut on_selection = |new_selection: Selection| selection_intent = Some(new_selection);
@@ -252,6 +256,9 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
             follow_menu_intent = Some((row, col));
         };
         let mut on_filter_builder = || builder_open_intent = true;
+        let mut on_filter_commit = |column: usize, criteria: Option<String>| {
+            filter_intent = Some((column, criteria));
+        };
         // The grid's row viewport reserves the trailing panels' height
         // budget (step 48.2, item M61): without it the grid consumes the
         // full workspace height and pushes the row-count label and the
@@ -284,6 +291,11 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
                     trailing_width: can_alter.then_some(120.0),
                     context_cell,
                     context_header_col,
+                    filter_row: Some(crate::datasheet::grid_model::FilterRow {
+                        cells: &mut filter_cells,
+                        live: &tab.filters,
+                        commit: &mut on_filter_commit,
+                    }),
                     keyboard_focus: Some(&mut grid_keyboard_focus),
                 },
                 crate::datasheet::GridCallbacks {
@@ -314,6 +326,7 @@ pub fn datasheet_ui(app: &mut App, tab: &TabSnapshot, ui: &mut egui::Ui) {
         // resolution (step 156.2, item M182).
         app.shell.grid_focus_armed = grid_keyboard_focus;
     }
+    filter_row::finish(app, tab, &columns, &filter_cells, filter_intent);
     post_grid::apply_fields(app, &tab.object_name, &columns, field_intents);
     post_grid::apply_freeze(app, tab.id, freeze_intent);
     post_grid::apply_selection(

@@ -22,6 +22,7 @@ pub static TABLE: &[(&str, &str)] = &[
     ),
     ("Action", "Aktion"),
     ("Add record", "Datensatz hinzufügen"),
+    ("Filter {field}", "Filter {field}"),
     ("Apply filter", "Filter anwenden"),
     ("Allow Zero Length", "Leere Zeichenfolge zulassen"),
     ("Attachment", "Anlage"),

@@ -59,6 +59,7 @@ impl App {
             selections: HashMap::new(),
             load_errors: HashMap::new(),
             filter_drafts: HashMap::new(),
+            filter_row_drafts: HashMap::new(),
             filter_dialog: HashMap::new(),
             new_row: HashMap::new(),
             cell_edit: HashMap::new(),

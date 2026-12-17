@@ -33,15 +33,15 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
         on_select,
         mut on_selection,
         on_select_column,
-        mut on_copy,
-        mut on_paste,
-        mut on_fill,
-        mut on_clear,
+        on_copy,
+        on_paste,
+        on_fill,
+        on_clear,
         mut on_zoom,
         on_sort,
         on_freeze,
-        mut on_delete,
-        mut on_edit,
+        on_delete,
+        on_edit,
         on_filter_dialog,
         on_value_list,
         on_move_column,
@@ -74,9 +74,15 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
         context_cell,
         context_header_col,
         keyboard_focus,
+        filter_row,
     } = grid;
     let mut edit = edit;
     let frozen = frozen.min(widths.len());
+    let filter_height = if filter_row.is_some() {
+        super::filter_row::FILTER_ROW_HEIGHT
+    } else {
+        0.0
+    };
     // A submission in flight locks the grid (85.2, H61): no editor arms,
     // no deletion reports, the cells keep their staged image.
     let edit_restricted = edit_restricted || locked;
@@ -111,7 +117,8 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
     }
     // The focus cell anchors the keyboard's cell menu (step 156.2, M182).
     let focus_cell = selection.focus_cell();
-    let viewport_height = (ui.available_height() - metrics.header_height).max(metrics.row_height);
+    let viewport_height =
+        (ui.available_height() - metrics.header_height - filter_height).max(metrics.row_height);
     let follow_target = nav
         .as_ref()
         .map(|(intent, _)| nav_target(*intent, cursor, body.len(), viewport_height, &metrics));
@@ -145,6 +152,21 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
         },
     );
     let body_viewport = (ui.available_width() - SELECTOR_WIDTH).max(0.0);
+    if let Some(mut row) = filter_row {
+        let header_scroll_x = ui
+            .ctx()
+            .data(|data| data.get_temp::<f32>(h_key))
+            .unwrap_or(0.0);
+        super::filter_row::filter_row_ui(
+            ui,
+            columns,
+            widths,
+            frozen,
+            band_width,
+            header_scroll_x,
+            &mut row,
+        );
+    }
     let font = egui::TextStyle::Body.resolve(ui.style());
     let tokens = tokens(ui.visuals());
     // Loaded bounds for the selection's containment checks (step 86.1,
@@ -438,59 +460,38 @@ pub(crate) fn grid_ui<'a>(ui: &mut egui::Ui, grid: Grid<'a>, callbacks: GridCall
         data.insert_temp(anchor_id.with("offset"), offset.y);
         data.insert_temp(h_key, offset.x);
     });
-    // Selection intents (step 86.1, item M101): a plain navigation key
-    // collapses the selection onto the new cursor row, a Shift-modified
-    // one extends from the current anchor (`All` stays all), Ctrl+A
-    // selects everything loaded. Empty grids select nothing.
-    if !body.is_empty()
-        && let Some(target) = follow_target
-        && let Some(callback) = on_selection.as_mut()
-    {
-        callback(crate::datasheet::nav::selection_after_nav(
-            selection, target, extend_nav, focus_col,
-        ));
-    }
-    if select_all && let Some(callback) = on_selection.as_mut() {
-        callback(Selection::All);
-    }
-    if copy && let Some(callback) = on_copy.as_mut() {
-        callback();
-    }
-    if paste && let Some(callback) = on_paste.as_mut() {
-        callback();
-    }
-    if fill && let Some(callback) = on_fill.as_mut() {
-        callback();
-    }
-    if clear_intent && let Some(callback) = on_clear.as_mut() {
-        callback();
-    }
-    if zoom_key && let Some(callback) = on_zoom.as_mut() {
-        let (row, col) = super::grid_cells::zoom_focus_target(selection, body.len(), columns.len());
-        callback(row, col);
-    }
-    if follow_key
-        && let Some(callback) = on_follow.as_mut()
-        && let Some((row, col)) =
-            super::grid_cells::follow_key_target(selection, body.len(), follow_targets)
-    {
-        callback(row, col, 0);
-    }
-    // The focus anchor covers the whole grid: focusable but not
-    // interactive, so it never steals clicks from the rows it overlays.
-    // A row-selector click arms keyboard navigation for the next frame.
-    super::grid_keys::focus_anchor(ui, out.inner_rect, anchor_id, clicked_row.is_some());
-    if let Some(row) = clicked_row.or(follow_target) {
-        on_select(row);
-    }
-    if let Some(row) = delete_row
-        && let Some(callback) = on_delete.as_mut()
-    {
-        callback(row);
-    }
-    if let Some(intent) = edit_intent
-        && let Some(callback) = on_edit.as_mut()
-    {
-        callback(intent);
-    }
+    super::grid_intents::finish_grid_pass(
+        ui,
+        out.inner_rect,
+        anchor_id,
+        super::grid_intents::GridFinish {
+            selection,
+            body_len: body.len(),
+            columns_len: columns.len(),
+            follow_targets,
+            follow_target,
+            extend_nav,
+            focus_col,
+            select_all,
+            copy,
+            paste,
+            fill,
+            clear_intent,
+            zoom_key,
+            follow_key,
+            clicked_row,
+            delete_row,
+            edit_intent,
+            on_selection,
+            on_copy,
+            on_paste,
+            on_fill,
+            on_clear,
+            on_zoom,
+            on_follow,
+            on_select,
+            on_delete,
+            on_edit,
+        },
+    );
 }
