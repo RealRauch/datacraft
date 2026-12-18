@@ -1,4 +1,4 @@
-# BACKLOG.md — Open items (As of: 2026-12-17T23:54)
+# BACKLOG.md — Open items (As of: 2026-12-18T01:47)
 
 > **This file contains only OPEN items.** Completed items are moved to `docs/archive/BACKLOG_ARCHIVE.md` unchanged after completion; this file keeps only a one-liner per item in the Done Index (below). Findings/fix-ideas/decisions are not deleted — moved to the archive.
 > Legend: 🔴 critical · 🟠 high · 🟡 medium · 🟢 low · 🔵 test gap
@@ -66,6 +66,13 @@
 - **Found:** Jet vs. DAO performance & sidecar architecture discussion, 2026-12-06.
 - **Packaged:** phase 152 (2026-12-07, step 152.1 ADR; the implementation is the conditional 154.3).
 - **Decision (2026-12-16):** phase 154.3 implements no cache artifact — the 152.4 open work (≈2.7/9.7/55 ms, 1M remainder the MSysQueries owner scan tracked by M183) does not justify persisting a page directory yet; the read mirror stays not approved. Revisit only through a new ADR-12 addendum after the 154.4 measurements.
+
+### [ ] M192 — Bundle libxkbcommon-X11 runtime libraries in the AppImage so the catalog test opens a window — 🟡
+- **Location:** `packaging/linux/build-appimage.sh`, `packaging/linux/smoke-appimage.sh`, `.github/workflows/release.yml`, `docs/PUBLISHING.md`, `docs/COMPATIBILITY.md`.
+- **Problem:** the AppImage catalog test (AppImage/appimage.github.io#13833) on v0.2.5 mounted and ran the AppImage, but the desktop shell panicked before opening a window: `Library libxkbcommon-x11.so could not be loaded` (`xkbcommon-dl` loads `libxkbcommon-x11.so.0` at runtime). The minimal catalog runner does not install `libxkbcommon-x11-0`, `libxkbcommon0` or `libxcb-xkb1`; the AppImage bundled only our binaries and the CLI smoke never started the GUI.
+- **Approach:** bundle pinned Ubuntu 22.04 libraries (`libxkbcommon-x11.so.0`, `libxkbcommon.so.0`, `libxcb-xkb.so.1`) under `usr/lib` of the AppDir, extend `AppRun` to prepend that directory to `LD_LIBRARY_PATH`, and pin the packaging smoke to assert the bundled libraries exist and resolve. Retest AppImage/appimage.github.io#13833 after a new release.
+- **Acceptance:** a released AppImage opens its window in the catalog Firejail test and the packaging smoke fails if the bundled runtime libraries disappear.
+- **Found:** AppImage/appimage.github.io#13833 `/retest` run 50194297063 (2026-12-18) against v0.2.5.
 
 
 

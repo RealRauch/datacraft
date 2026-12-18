@@ -21,6 +21,13 @@
 - **111.1 Driver crate skeleton datacraft-pg (ADR-7; Medium gate: crate + postgres dependency) — deferred indefinitely (M167)**
 - **111.2 Read path: catalog, schema mapping, row windows; credentials via UI prompt or headless env, never persisted — deferred indefinitely (M167)**
 - **111.3 Composition, UI honesty, wire parity, documentation and phase gate — deferred indefinitely (M167)**
+### Phase 165 — AppImage boot libraries for the catalog test
+
+**Scope (Steps):**
+
+- **165.1 M192: bundle pinned libxkbcommon-X11 runtime libraries into the AppImage and extend AppRun and the packaging smoke**
+- **165.2 Documentation, canonical verification set, phase gate and PLAYBOOK §8 retrospective checkpoint**
+
 
 
 
@@ -874,3 +881,5 @@
 | 163.2 | M188: kittest the confirm/discard/cancel paths, documentation, canonical verification set and phase gate | ✅ |
 | 164.1 | M191: make the AppImage AppDir root and all directories world-traversable (0755) with AppRun executable, extend the smoke to assert it, and restore the README H1 headline | ✅ |
 | 164.2 | M191: documentation (PUBLISHING/COMPATIBILITY/CHANGELOG), canonical verification set and phase gate | ✅ |
+| 165.1 | M192: bundle pinned libxkbcommon-X11 runtime libraries into the AppImage and extend AppRun and the packaging smoke | 🔄 |
+| 165.2 | Documentation, canonical verification set, phase gate and PLAYBOOK §8 retrospective checkpoint | ⬜ |

@@ -3,9 +3,12 @@
 #
 # The AppImage carries the desktop shell plus the CLI and MCP binaries, the
 # samples, the desktop entry and the icon; the renderer libraries (libGL,
-# libEGL, libVulkan) are deliberately NOT bundled — they belong to the host
-# driver (eframe renders through glow). Build on the oldest supported glibc
-# base (ubuntu-22.04, glibc 2.35); the artifact inherits that baseline.
+# libEGL, libVulkan) are deliberately NOT bundled - they belong to the host
+# driver (eframe renders through glow). The X11 keyboard library that winit
+# loads with dlopen is bundled from the pinned Ubuntu 22.04 packages, because
+# minimal hosts (the AppImage catalog test) do not install it (issue #13833,
+# M192). Build on the oldest supported glibc base (ubuntu-22.04, glibc 2.35);
+# the artifact inherits that baseline.
 #
 # Usage: packaging/linux/build-appimage.sh [version] [output-dir]
 #   version     defaults to the workspace version (cargo metadata)
@@ -54,12 +57,34 @@ install -Dm644 assets/datacraft.desktop "$appdir/datacraft.desktop"
 cp -r samples "$appdir/samples"
 cp THIRD-PARTY-NOTICES.md "$appdir/"
 
+# Runtime libraries winit/glutin dlopen (issue #13833, M192): the pinned
+# Ubuntu 22.04 packages are extracted so the build does not depend on the
+# runner image carrying libxkbcommon-x11-0. Checksums pin the exact bytes.
+mkdir -p "$tools/sysroot" "$appdir/usr/lib"
+while read -r url sum; do
+  deb="$tools/$(basename "$url")"
+  curl -fsSL -o "$deb" "$url"
+  echo "$sum  $deb" | sha256sum -c -
+  dpkg-deb -x "$deb" "$tools/sysroot"
+done <<'DEBS'
+http://archive.ubuntu.com/ubuntu/pool/main/libx/libxkbcommon/libxkbcommon0_1.4.0-1_amd64.deb a0470edb237d52b71ad41f755c043164abed01423585ed5ea19525b3baaf84f7
+http://archive.ubuntu.com/ubuntu/pool/main/libx/libxkbcommon/libxkbcommon-x11-0_1.4.0-1_amd64.deb e29c40fab6e0f055218aee4c7e60cd61ea82283229d7ac7ac02e226e92a5b0d5
+http://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-xkb1_1.14-3ubuntu3_amd64.deb 4cf69af3ff6a60b63f9f6ea6e7d27471114c6bcbcf3f981f7b88f361029e5eb8
+DEBS
+for lib in libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1; do
+  cp -L "$tools/sysroot/usr/lib/x86_64-linux-gnu/$lib" "$appdir/usr/lib/$lib"
+done
+
 cat >"$appdir/AppRun" <<'APPRUN'
 #!/bin/sh
 # AppImage entry point: the desktop shell; the CLI and MCP binaries sit next
-# to it under usr/bin.
+# to it under usr/bin. usr/lib carries the dlopen'd keyboard libraries
+# (libxkbcommon-X11); prepend it without discarding a caller's path.
 set -e
 here=$(dirname "$(readlink -f "$0")")
+if [ -d "$here/usr/lib" ]; then
+  export LD_LIBRARY_PATH="$here/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
 exec "$here/usr/bin/datacraft" "$@"
 APPRUN
 chmod 755 "$appdir/AppRun"
