@@ -26,6 +26,32 @@ if [ ! -x "$base/AppRun" ]; then
   echo "::error::AppRun is not executable after extraction" >&2
   exit 1
 fi
+
+# winit loads the X11 keyboard library with dlopen, so ldd on the binary does
+# not show it: the AppImage must carry libxkbcommon-x11 and its companions
+# (the catalog runner installs no libxkbcommon-x11-0 package; issue #13833,
+# M192). AppRun points the loader at usr/lib.
+for lib in libxkbcommon-x11.so.0 libxkbcommon.so.0 libxcb-xkb.so.1; do
+  if [ ! -f "$base/usr/lib/$lib" ]; then
+    echo "::error::AppImage is missing bundled runtime library usr/lib/$lib" >&2
+    exit 1
+  fi
+done
+if ! grep -q 'LD_LIBRARY_PATH="$here/usr/lib' "$base/AppRun"; then
+  echo "::error::AppRun does not prepend usr/lib to LD_LIBRARY_PATH" >&2
+  exit 1
+fi
+if ! xkb_ldd=$(LD_LIBRARY_PATH="$base/usr/lib" ldd "$base/usr/lib/libxkbcommon-x11.so.0" 2>&1); then
+  echo "::error::bundled libxkbcommon-x11.so.0 cannot be resolved" >&2
+  printf '%s\n' "$xkb_ldd" >&2
+  exit 1
+fi
+if grep -q 'not found' <<<"$xkb_ldd" ||
+  ! grep -q "libxkbcommon.so.0 => $base/usr/lib/libxkbcommon.so.0" <<<"$xkb_ldd"; then
+  echo "::error::bundled libxkbcommon-x11.so.0 does not resolve against usr/lib" >&2
+  printf '%s\n' "$xkb_ldd" >&2
+  exit 1
+fi
 if command -v unsquashfs >/dev/null 2>&1; then
   offset=$("$appimage" --appimage-offset)
   if ! unsquashfs -o "$offset" -ll "$appimage" |
