@@ -142,7 +142,10 @@ declares `publish = false`; the release checklist stays the gate.)
    push triggers the draft. Run it with `-Plan` first; the upload and the
    draft's publication remain human decisions, and a run that stopped
    midway resumes by re-running the same command (published crates are
-   skipped).
+   skipped). Local prerequisite: pause the scheduled
+   `DataCraft Clean Cargo Targets` task (`scripts/clean-targets.ps1`)
+   during the upload - it can empty `target` while cargo verifies a
+   tarball (L95, hit during 0.2.6).
 6. Push the annotated `v<version>` tag — `release.yml` builds the three
    platform archives (binaries + samples + third-party notices), the Linux
    AppImage (`datacraft-<version>-x86_64.AppImage`, built on the ubuntu-22.04
@@ -325,6 +328,25 @@ on 2026-12-18 (marked Latest). The macOS archive stays
 `aarch64-apple-darwin` (M147). The AppImage catalog retest
 (AppImage/appimage.github.io#13833) then exposed the missing bundled
 xkbcommon-X11 libraries fixed in phase 165 (M192).
+
+**v0.2.6 (2026-12-18):** the eleven-crate family published through
+`scripts/publish-release.ps1`; its guards passed on CI run 50201234048
+(`56f5876`). The first run uploaded `types`, `expr`, `query`, `core` and
+`import`, then the `datacraft-jet` verification failed with a missing
+`target` path because this machine's scheduled `clean-targets.ps1` task
+emptied the oversized `target` directory mid-run (infrastructure, not a
+build failure; no version was burned). Resuming the same script skipped
+the five published crates and uploaded `jet`, `sqlite`, `csv`, `xlsx`,
+`storage` and `mcp`; `cargo install datacraft-mcp --version 0.2.6`
+answered `version: 0.2.6` from the registry. The annotated `v0.2.6` tag
+triggered release run 50206537381 (green on all packaging legs and
+checksums); the draft at
+<https://github.com/RealRauch/datacraft/releases/tag/v0.2.6> was published
+on 2026-12-18 (marked Latest). The macOS archive stays
+`aarch64-apple-darwin` (M147). The AppImage catalog retest (run
+50207787902 on AppImage/appimage.github.io#13833) passed with v0.2.6 and
+posted a window screenshot; the catalog still notes the lowercase file
+name/desktop `Terminal=false` and suggests a light default theme.
 
 ## History rewrite (pre-public, M34)
 

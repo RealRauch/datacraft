@@ -1,4 +1,4 @@
-# BACKLOG.md — Open items (As of: 2026-12-18T01:47)
+# BACKLOG.md — Open items (As of: 2026-12-18T03:17)
 
 > **This file contains only OPEN items.** Completed items are moved to `docs/archive/BACKLOG_ARCHIVE.md` unchanged after completion; this file keeps only a one-liner per item in the Done Index (below). Findings/fix-ideas/decisions are not deleted — moved to the archive.
 > Legend: 🔴 critical · 🟠 high · 🟡 medium · 🟢 low · 🔵 test gap
@@ -112,6 +112,13 @@
 - **Approach:** One live session with the maintainer after L90, same protocol: tab through each surface, act, record where focus lands, cite R12/R13, and file each gap as its own item.
 - **Acceptance:** The five remaining surface groups move from `unverified` to `met` or `gap` in the matrix; every gap has an open item.
 - **Found:** Usability desk pass, phase 155.4, 2026-12-09.
+
+### [ ] L95 — L95 - Scheduled cargo target cleanup can empty target mid-release — 🟢
+- **Location:** `scripts/publish-release.ps1` (publish-verify step), `scripts/clean-targets.ps1` (scheduled task `DataCraft Clean Cargo Targets`), `.zcode/release-*.log`.
+- **Problem:** the 0.2.6 publish run failed during `datacraft-jet` verification with `failed to write ...\target\debug\deps\libdatacraft_core-....rmeta: path not found` because the scheduled cleanup task emptied `target` at 03:01 while cargo was verifying the just-uploaded crates. Five crates were already published; the resume path worked, but a mid-upload failure can strand a partial version and costs a retry.
+- **Approach:** during a release run, either temporarily disable the scheduled task (`Disable-ScheduledTask -TaskName 'DataCraft Clean Cargo Targets'`, re-enable after) or have the script check the task state/emit a warning; document the quirk in `docs/PUBLISHING.md` release notes if it recurs.
+- **Acceptance:** a release run cannot have `target` emptied underneath an active `cargo publish` verify; the release checklist names the scheduled task as a local prerequisite.
+- **Found:** 0.2.6 release run 2026-12-18T03:01 local (`target` cleanup log `emptied D:\Development\datacraft\target`); resumed cleanly.
 
 ---
 

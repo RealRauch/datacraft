@@ -116,7 +116,10 @@ minimal hosts such as the AppImage catalog's Firejail runner do not install
 that package; without the bundled libraries the shell panicked before
 opening a window (catalog retest run 50194297063 against v0.2.5).
 `smoke-appimage.sh` asserts the three libraries exist and resolve against
-the bundled directory.
+the bundled directory. v0.2.6 passed the catalog retest (run 50207787902
+on AppImage/appimage.github.io#13833) and the bot posted a window
+screenshot; the catalog still notes the lowercase file name with desktop
+`Terminal=false` and suggests a light default theme.
 
 **Signing insertion points.** Windows: the release workflow's Windows leg,
 directly after the Inno Setup compile and before the installer smoke
