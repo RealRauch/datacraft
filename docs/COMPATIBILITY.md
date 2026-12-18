@@ -14,7 +14,9 @@ are green on all thirteen jobs, including the binding ubuntu-latest coverage
 gate at ≥ 95 % lines; phases 114-117 therefore close on CI, not on the
 uncomparable local Windows number. The 0.2.4 release gate re-ran the full
 matrix on CI run 47556646181 (`b4b410f`, the version bump): every job is
-green, coverage included. The 0.2.5 release gate re-ran the full matrix on CI for the release-preparation commit (2026-12-18). The real-engine checks stand from the
+green, coverage included. The 0.2.5 release gate re-ran the full matrix on CI
+for the release-preparation commit (2026-12-18), and the 0.2.6 release gate
+re-ran it for the AppImage packaging fix. The real-engine checks stand from the
 2026-11-07 Access walkthrough, the DAO create-path oracle (phase 49.2, item
 M63) and the phase-117 deep-delete acceptance (2026-12-02). **Read** means
 decode through the `StoragePort`; **write** means the path is exercised

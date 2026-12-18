@@ -29,7 +29,7 @@ surface and its limits.
 
 - **MSRV:** Rust 1.98 (the workspace `rust-version`)
 - **License:** MIT OR Apache-2.0
-- **Versioning:** lockstep with the DataCraft family (currently 0.2.5);
+- **Versioning:** lockstep with the DataCraft family (currently 0.2.6);
   publish order and semver policy in
   [docs/PUBLISHING.md](https://github.com/RealRauch/datacraft/blob/main/docs/PUBLISHING.md)
 - **Docs:** [docs.rs/datacraft-xlsx](https://docs.rs/datacraft-xlsx)

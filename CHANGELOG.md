@@ -4,9 +4,7 @@ All notable, user-visible changes of the DataCraft crate family. The family
 versions in lockstep (see `docs/PUBLISHING.md`); entries are
 crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com).
 
-## [Unreleased]
-
-*Next version: 0.2.6 (patch).*
+## [0.2.6] - 2026-12-18
 
 ### Fixed
 - packaging: the Linux AppImage bundles the pinned Ubuntu 22.04
