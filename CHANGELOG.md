@@ -4,6 +4,18 @@ All notable, user-visible changes of the DataCraft crate family. The family
 versions in lockstep (see `docs/PUBLISHING.md`); entries are
 crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com).
 
+## [Unreleased]
+
+*Next version: 0.2.6 (patch).*
+
+### Fixed
+- packaging: the Linux AppImage bundles the pinned Ubuntu 22.04
+  `libxkbcommon.so.0`, `libxkbcommon-x11.so.0` and `libxcb-xkb.so.1` under
+  `usr/lib` and `AppRun` prepends that directory to `LD_LIBRARY_PATH`, so
+  the desktop shell starts on hosts without `libxkbcommon-x11-0` (the
+  AppImage catalog test) instead of panicking; the packaging smoke asserts
+  the bundled libraries exist and resolve (phase 165, M192).
+
 ## [0.2.5] - 2026-12-18
 
 ### Added

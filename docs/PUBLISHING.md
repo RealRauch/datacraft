@@ -214,6 +214,17 @@ README keeps its visible `# DataCraft` headline so the catalog name check
 agrees with the repository and AppImage name; the glibc 2.35 note is the
 documented Ubuntu 22.04 baseline.
 
+**AppImage runtime keyboard libraries (2026-12-18, M192).** The catalog
+retest of v0.2.5 (run 50194297063 on AppImage/appimage.github.io#13833)
+got past the permission check but the shell panicked at startup:
+`Library libxkbcommon-x11.so could not be loaded`. The catalog runner does
+not install `libxkbcommon-x11-0`; winit loads that library with `dlopen`, so
+`ldd` on the binary does not show it. `build-appimage.sh` now extracts the
+pinned Ubuntu 22.04 `libxkbcommon0`, `libxkbcommon-x11-0` and `libxcb-xkb1`
+packages into `usr/lib` (checksum-verified) and `AppRun` prepends `usr/lib`
+to `LD_LIBRARY_PATH`; `smoke-appimage.sh` asserts all three libraries exist
+and resolve against the bundled directory.
+
 ## Repository settings (before the visibility switch)
 
 Recorded decisions (H49, step 37.4). These are GitHub-side settings; they are
@@ -300,6 +311,20 @@ macOS archive is `aarch64-apple-darwin`
 as in 0.2.0 and 0.2.2 (the Intel/universal gap is item M147). A first script
 run aborted **before any upload** because PowerShell treats a native tool's
 stderr as an error (fixed in `c580844`); no crate version was burned.
+
+**v0.2.5 (2026-12-18):** the eleven-crate family published through
+`scripts/publish-release.ps1`. Its guards passed on CI run 50183916878
+(`bed53a2`, after the macOS Oracle job was rerun), every crate was uploaded
+in dependency order, and `cargo install datacraft-mcp --version 0.2.5`
+answered `version: 0.2.5` from the registry. The annotated `v0.2.5` tag
+triggered release run 50189226375: the first macOS packaging leg was
+cancelled after 15 minutes with no runner assigned (infrastructure, not a
+build failure), the rerun was green, and the draft at
+<https://github.com/RealRauch/datacraft/releases/tag/v0.2.5> was published
+on 2026-12-18 (marked Latest). The macOS archive stays
+`aarch64-apple-darwin` (M147). The AppImage catalog retest
+(AppImage/appimage.github.io#13833) then exposed the missing bundled
+xkbcommon-X11 libraries fixed in phase 165 (M192).
 
 ## History rewrite (pre-public, M34)
 

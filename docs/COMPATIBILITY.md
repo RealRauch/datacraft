@@ -95,6 +95,7 @@ first-run prompts are documented here rather than removed.
 | `datacraft-<version>-setup.exe` (Windows) | SmartScreen: "Windows protected your PC" | **More info** → **Run anyway** |
 | `datacraft-<version>-x86_64-pc-windows-msvc.zip` | SmartScreen/antivirus on extraction | same; compare the SHA-256 first |
 | `datacraft-<version>-x86_64.AppImage` (Linux) | none (no signature, checksums only) | make it executable; `libfuse2`, or `--appimage-extract-and-run` |
+| `datacraft-<version>-aarch64-apple-darwin.tar.gz` (macOS) | no bundle approval: the archive is a plain binary, not a `.app` (the `.app`/`.dmg` is the documented M147 deferral) | if the quarantined binary is refused, `xattr -d com.apple.quarantine ./datacraft`; Intel Macs build from source |
 
 **AppImage sandbox permissions (phase 164, M191).** The AppImage's SquashFS
 root and every directory are 0755, regular files 0644, and `AppRun` plus the
@@ -104,7 +105,16 @@ privilege-dropping sandboxes (the AppImage catalog's Firejail test) can
 traverse the image and start the desktop shell; the README's visible
 `# DataCraft` headline agrees with the repository and AppImage name. The
 glibc 2.35 requirement is the documented Ubuntu 22.04 build baseline.
-| `datacraft-<version>-aarch64-apple-darwin.tar.gz` (macOS) | no bundle approval: the archive is a plain binary, not a `.app` (the `.app`/`.dmg` is the documented M147 deferral) | if the quarantined binary is refused, `xattr -d com.apple.quarantine ./datacraft`; Intel Macs build from source |
+
+**AppImage runtime keyboard libraries (phase 165, M192).** The AppImage
+bundles the pinned Ubuntu 22.04 `libxkbcommon0`, `libxkbcommon-x11-0` and
+`libxcb-xkb1` packages under `usr/lib`, and `AppRun` prepends that directory
+to `LD_LIBRARY_PATH`. winit loads `libxkbcommon-x11.so.0` with `dlopen`, and
+minimal hosts such as the AppImage catalog's Firejail runner do not install
+that package; without the bundled libraries the shell panicked before
+opening a window (catalog retest run 50194297063 against v0.2.5).
+`smoke-appimage.sh` asserts the three libraries exist and resolve against
+the bundled directory.
 
 **Signing insertion points.** Windows: the release workflow's Windows leg,
 directly after the Inno Setup compile and before the installer smoke
