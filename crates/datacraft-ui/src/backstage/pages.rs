@@ -385,7 +385,26 @@ pub(super) fn status_line(app: &mut App, ui: &mut egui::Ui) {
 
 #[cfg(test)]
 mod tests {
-    use super::DATABASE_EXTENSIONS;
+    use super::{DATABASE_EXTENSIONS, bundled_samples_dir};
+
+    #[test]
+    fn the_mac_os_bundle_samples_resolve_from_contents_resources() {
+        let root = std::env::temp_dir().join(format!(
+            "datacraft-bundle-samples-{}",
+            std::process::id()
+        ));
+        let exe = root.join("Contents/MacOS/datacraft");
+        let samples = root.join("Contents/Resources/samples");
+        std::fs::create_dir_all(exe.parent().expect("the executable parent"))
+            .expect("create Contents/MacOS");
+        std::fs::create_dir_all(&samples).expect("create Contents/Resources/samples");
+
+        assert_eq!(
+            bundled_samples_dir(&exe).as_deref(),
+            Some(samples.as_path())
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     /// Every source family the open command accepts must be selectable in
     /// the native picker; the four workbook suffixes were missing (L72).
