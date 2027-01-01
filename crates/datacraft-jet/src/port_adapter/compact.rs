@@ -30,8 +30,8 @@ struct Collected {
 
 pub(crate) fn compact(port: &mut Jet4Port) -> Result<(), PortError> {
     let path = port.path.clone().ok_or_else(no_database)?;
-    if port.lock_file.is_some() {
-        return Err(port.locked_error());
+    if let Some(error) = port.write_refusal() {
+        return Err(error);
     }
     let reader = port.reader.as_ref().ok_or_else(no_database)?;
     let format = reader.header.format;

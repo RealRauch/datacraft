@@ -116,9 +116,14 @@ impl datacraft_core::port::DriverPort for SqlitePort {
         // dialect's drops and property rewrites refuse per-op.
         caps.alter_table = self.writable;
         caps.rename_table = self.writable;
-        caps.atomic_batch = true;
+        caps.atomic_batch = self.writable;
+        caps.save_as = true;
         caps.passwords = false;
-        caps.relationships = Support::Yes;
+        caps.relationships = if self.writable {
+            Support::Yes
+        } else {
+            Support::ReadOnly
+        };
         caps.autonumber = Support::Yes; // single AutoNumber via AUTOINCREMENT
         caps.native_queries = Support::No;
         caps.macros = Support::No;
@@ -432,6 +437,10 @@ COMMIT;",
 impl datacraft_core::port::MaintenancePort for SqlitePort {
     fn create_database(&mut self, path: &Path, format: DatabaseFormat) -> Result<(), PortError> {
         lifecycle::create(path, format)
+    }
+
+    fn save_as(&mut self, path: &Path, password: Option<&str>) -> Result<(), PortError> {
+        lifecycle::save_as(self, path, password)
     }
 }
 impl datacraft_core::port::NativeSqlPort for SqlitePort {

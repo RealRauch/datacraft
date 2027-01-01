@@ -29,9 +29,11 @@ pub enum DisabledReason {
     WriteRows,
     /// The source exposes no relationships.
     NoRelationships,
-    /// The source has no database-password surface (save-as / password
-    /// change are unavailable).
+    /// The source has no database-password surface (password change and
+    /// encrypted copies are unavailable).
     NoPasswords,
+    /// The driver cannot write the open database to a separate file.
+    NoSaveAs,
     /// The driver cannot alter the schema in place (the design view's
     /// edit controls).
     AlterTables,
@@ -135,8 +137,10 @@ pub fn affordances(caps: &DriverCapabilities) -> BTreeMap<String, DisabledReason
             DisabledReason::NoRelationships,
         );
     }
+    if !caps.save_as {
+        map.insert(ids::SAVE_AS.to_owned(), DisabledReason::NoSaveAs);
+    }
     if !caps.passwords {
-        map.insert(ids::SAVE_AS.to_owned(), DisabledReason::NoPasswords);
         map.insert(ids::CHANGE_PASSWORD.to_owned(), DisabledReason::NoPasswords);
     }
     if !caps.alter_table {

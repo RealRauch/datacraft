@@ -300,8 +300,17 @@ fn preview_content(ui: &egui::Ui, preview: Rect, with_data: bool) {
     }
 }
 
+/// The macOS bundle's samples: `Contents/MacOS/datacraft` resolves to
+/// `Contents/Resources/samples` (M147).
+fn bundled_samples_dir(exe: &std::path::Path) -> Option<std::path::PathBuf> {
+    let contents = exe.parent()?.parent()?;
+    let dir = contents.join("Resources/samples");
+    dir.is_dir().then_some(dir)
+}
+
 /// Resolution order of the samples folder (L6): `DATACRAFT_SAMPLES_DIR`,
-/// `samples/` next to the executable, the dev workspace.
+/// `samples/` next to the executable, the macOS bundle's resources, the dev
+/// workspace.
 fn samples_dir() -> Option<std::path::PathBuf> {
     if let Ok(dir) = std::env::var("DATACRAFT_SAMPLES_DIR") {
         let dir = std::path::PathBuf::from(dir);
@@ -314,6 +323,9 @@ fn samples_dir() -> Option<std::path::PathBuf> {
     {
         let dir = parent.join("samples");
         if dir.is_dir() {
+            return Some(dir);
+        }
+        if let Some(dir) = bundled_samples_dir(&exe) {
             return Some(dir);
         }
     }
@@ -389,10 +401,8 @@ mod tests {
 
     #[test]
     fn the_mac_os_bundle_samples_resolve_from_contents_resources() {
-        let root = std::env::temp_dir().join(format!(
-            "datacraft-bundle-samples-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("datacraft-bundle-samples-{}", std::process::id()));
         let exe = root.join("Contents/MacOS/datacraft");
         let samples = root.join("Contents/Resources/samples");
         std::fs::create_dir_all(exe.parent().expect("the executable parent"))

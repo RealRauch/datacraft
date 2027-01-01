@@ -1,10 +1,11 @@
 //! Save-As and password-change dispatch (step 27.2, item M14).
 //!
-//! The commands are ordinary bus commands: capability-gated on the
-//! driver's `passwords` surface, validated (an empty password is
-//! ambiguous and refused), and observable through dedicated events. The
-//! original database stays open and untouched. The real Jet4 round-trip
-//! lives in the storage suite; this suite pins the core contract.
+//! The commands are ordinary bus commands: Save As is gated on `save_as`,
+//! password protection and password changes on `passwords`, and both are
+//! validated (an empty password is ambiguous and refused) and observable
+//! through dedicated events. The original database stays open and untouched.
+//! The real Jet4 round-trip lives in the storage suite; this suite pins the
+//! core contract.
 
 use std::path::PathBuf;
 
@@ -155,10 +156,7 @@ fn save_as_and_password_change_gate_independently() {
         password: None,
     });
     let reason = event_reason(&events);
-    assert!(
-        reason.contains("cannot save a database copy"),
-        "{reason}"
-    );
+    assert!(reason.contains("cannot save a database copy"), "{reason}");
 }
 
 #[test]

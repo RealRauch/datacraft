@@ -107,6 +107,7 @@ impl datacraft_core::port::DriverPort for CsvPort {
             compact: Support::No,
             native_sql: Support::No,
             atomic_batch: true,
+            save_as: false,
             passwords: false,
             autonumber: Support::No,
             relationships: Support::No,

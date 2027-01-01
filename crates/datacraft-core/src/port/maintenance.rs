@@ -22,8 +22,9 @@ pub trait MaintenancePort {
     }
     /// Writes a copy of the open database to `path` (step 27.2, item
     /// M14). `password` protects the copy; `None` writes an unencrypted
-    /// copy. The original stays untouched. Backends without a password
-    /// surface answer a precise `Unsupported` (the default).
+    /// copy. The original stays untouched. Backends without a copy path
+    /// answer a precise `Unsupported` (the default); a backend with copy
+    /// support but no password surface refuses `Some(password)` itself.
     fn save_as(&mut self, path: &std::path::Path, password: Option<&str>) -> Result<(), PortError> {
         let _ = (path, password);
         Err(PortError::Unsupported {

@@ -328,3 +328,25 @@ jobs:
         with:
           name: appimage
           path: dist/*.AppImage
+
+  packaging-macos:
+    name: macOS bundle + DMG (universal2, build + smoke)
+    runs-on: macos-latest
+    needs: preflight
+    if: needs.preflight.outputs.has_workspace == 'true' && needs.preflight.outputs.docs_only != 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build universal2 release binaries
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release --target aarch64-apple-darwin -p datacraft-ui -p datacraft-cli -p datacraft-mcp
+          cargo build --release --target x86_64-apple-darwin -p datacraft-ui -p datacraft-cli -p datacraft-mcp
+      - name: Build the bundle and DMG
+        run: bash packaging/macos/build-bundle.sh
+      - name: Smoke the mounted DMG (samples, read-only writes, Save As)
+        run: bash packaging/macos/smoke-bundle.sh dist/datacraft-*-universal2.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-bundle
+          path: dist/*.dmg

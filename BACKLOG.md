@@ -39,6 +39,7 @@
 - **Acceptance:** The dmg installs by drag-to-Applications, shows the correct Dock icon and runs on both architectures; the README documents the one-time Gatekeeper approval; `checksums-sha256.txt` lists the dmg; the bundle smoke opens every bundled sample, proves the samples and bundle stay byte-identical after refused in-place writes, and saves a modified sample as a separate file.
 - **Found:** maintainer decision 2026-12-03 (package A defers macOS); the deferral reason is recorded so the gap is not mistaken for an oversight.
 - **Packaged:** phase 142 (2026-12-06); implementation released as the phase-142 follow-up on 2027-01-01.
+- **Verification (2027-01-01):** the local Apple Silicon host built both release slices and passed the mounted-DMG smoke: every sample opened, Jet/SQLite in-place writes were refused, separate Save As copies were writable, signatures verified, and the bundle stayed byte- and mode-identical. Intel-hardware execution and clean-Mac Gatekeeper behavior remain unverified; CI packaging and coverage are pending.
 
 ### [ ] M148 — Signing/notarisation decision: ship unsigned until a certificate budget exists (dated cost table) — 🟡
 - **Location:** this item plus the signing hooks in M146 (Windows) and M147 (macOS); `README.md` / `docs/COMPATIBILITY.md` for the honest unsigned statement; `docs/ROADMAP.md` §15 ("installers/signing/auto-update are a post-tag topic").

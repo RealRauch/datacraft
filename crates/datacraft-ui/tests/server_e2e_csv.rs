@@ -61,6 +61,10 @@ fn a_csv_directory_drives_the_full_stack_over_the_wire() {
         snapshot["database"]["capabilities"]["alter_table"],
         json!(false)
     );
+    assert_eq!(
+        snapshot["database"]["capabilities"]["save_as"],
+        json!(false)
+    );
     // CSV has no relationships and cannot alter schemas, so the mapper
     // affordance, the mapper's create/delete affordances and the design
     // view's schema edits are disabled — the availability map names
@@ -71,7 +75,7 @@ fn a_csv_directory_drives_the_full_stack_over_the_wire() {
             "relationships": "no_relationships",
             "relationships.create": "no_relationships",
             "relationships.delete": "no_relationships",
-            "backstage.save_as": "no_passwords",
+            "backstage.save_as": "no_save_as",
             "backstage.change_password": "no_passwords",
             "design.add_field": "alter_tables",
             "design.rename_field": "alter_tables",

@@ -20,9 +20,15 @@ impl crate::core::Core {
                 "no database is open — open a database first",
             );
         };
-        // Capability gate (phase 30, M17; ADR-7): the driver declared no
-        // password surface — refuse before the port, same Failed shape.
-        if !db.capabilities.passwords {
+        // Copying and password protection are independent capabilities:
+        // a read-only source may still save a separate unencrypted copy.
+        if !db.capabilities.save_as {
+            return failed(
+                FailureCode::Capability(crate::availability::DisabledReason::NoSaveAs),
+                DriverCapabilities::unsupported(&db.driver, "save a database copy"),
+            );
+        }
+        if password.is_some() && !db.capabilities.passwords {
             return failed(
                 FailureCode::Capability(crate::availability::DisabledReason::NoPasswords),
                 DriverCapabilities::unsupported(&db.driver, "save a copy with database passwords"),

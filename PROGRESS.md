@@ -192,10 +192,12 @@
 
 **Scope (Steps):**
 
-- **142.4 M147: universal2 macOS .app/.dmg packaging, read-only bundled samples with Save As, and bundle smoke coverage — 🔄**
-- **142.5 M147: packaging documentation, checksums, release/CI verification and phase gate — ⬜**
+- **142.4 M147: universal2 macOS .app/.dmg packaging, read-only bundled samples with Save As, and bundle smoke coverage — ✅**
+- **142.5 M147: packaging documentation, checksums, release/CI verification and phase gate — 🔄**
 
 **Release (2027-01-01):** the maintainer explicitly released implementation and the High-class workflow edits, and approved unsigned artifacts. The Stepwell tools are unavailable in this session, so these status rows are maintained manually under that release.
+
+**Local verification (2027-01-01):** both release targets built; the mounted-DMG smoke opened every sample, refused Jet/SQLite in-place writes, wrote separate writable Save As copies, verified both slices and signatures, and left the bundle byte- and mode-identical. Formatting, clippy, rustdoc, the full workspace suite, documentation links, 63 script tests, the i18n paint-site guard, the debt-marker scan and the file-size gate pass. `cargo-llvm-cov` is not installed locally, so coverage and the CI packaging jobs remain for CI. Intel-hardware execution and clean-Mac Gatekeeper behavior were not tested.
 
 ---
 
@@ -802,8 +804,8 @@
 | 142.1 | Final signing decision record and refreshed dated cost table; keep the unsigned first-run wording honest (M148) | ✅ |
 | 142.2 | macOS .app/.dmg bundle (universal2) only if 142.1 enables notarisation; otherwise record M147 as a documented deferral (M147, conditional; High gate: workflows) | ✅ |
 | 142.3 | Packaging docs, checksums, release/CI verification and phase gate (High gate: workflows) | ✅ |
-| 142.4 | M147: universal2 macOS .app/.dmg packaging, read-only bundled samples with Save As, and bundle smoke coverage (released 2027-01-01) | 🔄 |
-| 142.5 | M147: packaging documentation, checksums, release/CI verification and phase gate | ⬜ |
+| 142.4 | M147: universal2 macOS .app/.dmg packaging, read-only bundled samples with Save As, and bundle smoke coverage (released 2027-01-01) | ✅ |
+| 142.5 | M147: packaging documentation, checksums, release/CI verification and phase gate | 🔄 |
 | 143.1 | Replace the App Deref/DerefMut chain with five direct sub-state fields and migrate the call sites (M163) | ✅ |
 | 143.2 | Delete the transition shims, prove the split borrows, run the kittest/layout suites and the canonical set (M163) | ✅ |
 | 144.1 | Decode the engine's short interior entry form and descend index trees for equality/range lookups (M164) | ✅ |

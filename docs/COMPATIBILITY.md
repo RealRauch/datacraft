@@ -86,18 +86,22 @@ broader wording was removed in step 17.4.
 
 ## Release artifacts and signing (2026-12-06)
 
-Every artifact is currently **unsigned**; the release page carries
-`checksums-sha256.txt` instead of a signature. The **final decision for the
-0.2.x line (2026-12-06)**, the dated 2026-12-03 cost table and the revisit
-triggers live in `docs/PUBLISHING.md` ("Signing decision"); the desktop
-first-run prompts are documented here rather than removed.
+No artifact currently carries a **Developer ID signature**; the release page
+carries `checksums-sha256.txt` instead of a signature. The
+**final decision for the 0.2.x line (2026-12-06)**, the dated 2026-12-03 cost
+table and the revisit triggers live in `docs/PUBLISHING.md` ("Signing
+decision"); the desktop first-run prompts are documented here rather than
+removed. Since the phase-142 follow-up (2027-01-01), macOS ships a universal2
+app in a DMG with an ad-hoc runtime signature. Its bundled samples are
+read-only; Save As writes a separate writable copy and the DMG smoke proves
+the app stays byte- and mode-identical.
 
 | Artifact | Prompt on first run | Documented path |
 | --- | --- | --- |
 | `datacraft-<version>-setup.exe` (Windows) | SmartScreen: "Windows protected your PC" | **More info** → **Run anyway** |
 | `datacraft-<version>-x86_64-pc-windows-msvc.zip` | SmartScreen/antivirus on extraction | same; compare the SHA-256 first |
 | `datacraft-<version>-x86_64.AppImage` (Linux) | none (no signature, checksums only) | make it executable; `libfuse2`, or `--appimage-extract-and-run` |
-| `datacraft-<version>-aarch64-apple-darwin.tar.gz` (macOS) | no bundle approval: the archive is a plain binary, not a `.app` (the `.app`/`.dmg` is the documented M147 deferral) | if the quarantined binary is refused, `xattr -d com.apple.quarantine ./datacraft`; Intel Macs build from source |
+| `datacraft-<version>-universal2.dmg` (macOS) | Gatekeeper can refuse the ad-hoc-signed, un-notarised app | verify the SHA-256, then System Settings → Privacy & Security → **Open Anyway**, or `xattr -dr com.apple.quarantine /Applications/DataCraft.app`; Apple Silicon and Intel are both included |
 
 **AppImage sandbox permissions (phase 164, M191).** The AppImage's SquashFS
 root and every directory are 0755, regular files 0644, and `AppRun` plus the
@@ -123,12 +127,13 @@ screenshot; the catalog still notes the lowercase file name with desktop
 
 **Signing insertion points.** Windows: the release workflow's Windows leg,
 directly after the Inno Setup compile and before the installer smoke
-(`signtool sign` on the setup and the three binaries). macOS: the deferred
-`.app`/`.dmg` bundle's `codesign --options runtime`, `notarytool submit
---wait` and `stapler staple` leg (M147 stays blocked on the Apple
-membership). Linux needs no certificate: an optional Sigstore/cosign
-signature or a GitHub build attestation would attach to the same upload.
+(`signtool sign` on the setup and the three binaries). macOS: replace the
+bundle's ad-hoc signature with Developer ID `codesign --options runtime`,
+then `notarytool submit --wait` and `stapler staple` before the DMG smoke
+(M148, when an Apple membership exists). Linux needs no certificate: an
+optional Sigstore/cosign signature or a GitHub build attestation would attach
+to the same upload.
 
 There is no auto-update channel. Updating means replacing the portable
-folder, running a newer installer, or using the new image.
+folder or app, running a newer installer, or using the new image.
 

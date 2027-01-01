@@ -45,22 +45,32 @@ fn save_copy_ui(app: &mut App, ui: &mut egui::Ui, intents: &mut Vec<Command>) {
                 crate::app::dialog_flow::DialogIntent::FillSaveCopyPath,
             );
         }
-        ui.checkbox(
-            &mut app.shell.save_as_encrypted,
-            t("Protect with a password"),
-        );
+        let passwords = app
+            .snapshot()
+            .database
+            .as_ref()
+            .is_some_and(|database| database.capabilities.passwords);
+        ui.add_enabled_ui(passwords || app.shell.save_as_encrypted, |ui| {
+            ui.checkbox(
+                &mut app.shell.save_as_encrypted,
+                t("Protect with a password"),
+            );
+        });
         if app.shell.save_as_encrypted {
-            let label = ui.label(t("Password"));
-            ui.add(
-                egui::TextEdit::singleline(&mut app.shell.save_as_password)
-                    .password(true)
-                    .desired_width(240.0),
-            )
-            .labelled_by(label.id);
+            ui.add_enabled_ui(passwords, |ui| {
+                let label = ui.label(t("Password"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut app.shell.save_as_password)
+                        .password(true)
+                        .desired_width(240.0),
+                )
+                .labelled_by(label.id);
+            });
         }
         let enabled = app.snapshot().database.is_some()
             && !app.shell.save_as_path.trim().is_empty()
-            && (!app.shell.save_as_encrypted || !app.shell.save_as_password.is_empty());
+            && (!app.shell.save_as_encrypted
+                || (passwords && !app.shell.save_as_password.is_empty()));
         let save_copy = ui
             .push_id("backstage.save.save_copy", |ui| {
                 ui.add_enabled(enabled, egui::Button::new(t("Save Copy")))

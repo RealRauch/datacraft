@@ -4,6 +4,22 @@ All notable, user-visible changes of the DataCraft crate family. The family
 versions in lockstep (see `docs/PUBLISHING.md`); entries are
 crate-attributed. Format based on [Keep a Changelog](https://keepachangelog.com).
 
+## [Unreleased]
+
+*Next version: **0.2.7** — additions and fixes bump the patch version under
+the pre-1.0 policy in `docs/PUBLISHING.md`.*
+
+### Added
+- packaging: macOS releases carry a universal2 `DataCraft.app` in a DMG,
+  with Apple Silicon and Intel binaries, an application icon, notices and
+  read-only bundled samples; CI and release smokes mount the DMG and verify
+  the bundle (phase 142 follow-up, M147). The app remains ad-hoc signed and
+  un-notarised; the Gatekeeper approval path is documented.
+- core/jet/sqlite/ui: Save As is an independent `save_as` capability, so a
+  read-only database or bundled sample refuses in-place writes but can be
+  saved as a separate writable copy; password protection keeps its separate
+  `passwords` gate (phase 142 follow-up, M147).
+
 ## [0.2.6] - 2026-12-18
 
 ### Fixed
