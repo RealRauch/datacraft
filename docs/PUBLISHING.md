@@ -146,13 +146,14 @@ declares `publish = false`; the release checklist stays the gate.)
    `DataCraft Clean Cargo Targets` task (`scripts/clean-targets.ps1`)
    during the upload - it can empty `target` while cargo verifies a
    tarball (L95, hit during 0.2.6).
-6. Push the annotated `v<version>` tag — `release.yml` builds the three
-   platform archives (binaries + samples + third-party notices), the Linux
+6. Push the annotated `v<version>` tag — `release.yml` builds the Windows and
+   Linux archives (binaries + samples + third-party notices), the universal2
+   macOS `DataCraft.app` in `datacraft-<version>-universal2.dmg`, the Linux
    AppImage (`datacraft-<version>-x86_64.AppImage`, built on the ubuntu-22.04
    glibc baseline) and the Windows per-user installer
-   (`datacraft-<version>-setup.exe`, Inno Setup, unsigned), runs the packaged
-   and installer smokes, collects sha256 checksums and drafts the GitHub
-   release; a human reviews and publishes the draft.
+   (`datacraft-<version>-setup.exe`, Inno Setup, unsigned), runs the packaged,
+   bundle and installer smokes, collects sha256 checksums and drafts the
+   GitHub release; a human reviews and publishes the draft.
 7. Re-verify the README compatibility matrix plus its evidence in
    `docs/COMPATIBILITY.md` and date-stamp both.
 
@@ -190,21 +191,28 @@ smoke, and the macOS `codesign --options runtime` + `notarytool submit
 --wait` + `stapler staple` leg on the bundle, then update README,
 COMPATIBILITY and ROADMAP §15.
 
-**macOS bundle deferral (2026-12-06).** macOS keeps the plain
-`aarch64-apple-darwin` `tar.gz`. The prepared `.app`/`.dmg` (universal2)
-bundle must not ship un-notarised: Gatekeeper blocks a quarantined bundle and
-macOS 15 removed the right-click bypass, so an un-notarised `.app` is a
-first-run regression against the tar.gz; the user would need System Settings
-→ Privacy & Security → Open Anyway. The bundle plan (Info.plist, `.icns`,
-`lipo` universal2, `hdiutil`) stays in M147 and is gated on the Apple
-membership. `macos-latest` is Apple Silicon, so the current archive is
-arm64-only; Intel Macs build from source meanwhile.
+**macOS bundle (2027-01-01, M147).** macOS ships
+`datacraft-<version>-universal2.dmg`, containing `DataCraft.app` with both
+Apple Silicon and Intel slices, an `.icns`, the three binaries, notices and
+read-only samples under `Contents/Resources/samples`. The Samples page finds
+that directory; in-place writes are refused and Save As writes a separate
+writable copy. `build-bundle.sh` combines the two release targets with `lipo`
+and creates the DMG with `hdiutil`; `smoke-bundle.sh` mounts the actual DMG
+read-only, opens every sample, checks both architectures and proves the bundle
+stays byte- and mode-identical after refused writes and separate-file saves.
+The maintainer explicitly approved shipping without a Developer ID signature
+or notarisation on 2027-01-01. The app carries an ad-hoc runtime signature;
+Gatekeeper approval is documented in README and COMPATIBILITY. Developer ID
+signing, `notarytool` and `stapler` remain M148, not a bundle blocker.
 
-**Packaging verification (2026-12-06).** `release.yml` builds the three
-platform archives, the AppImage and the Windows setup, runs the packaged and
-installer smokes, and collects the `*.zip`/`*.tar.gz`/`*.AppImage`/`*.exe`
-sha256 sums into `checksums-sha256.txt` on the draft release; the checklist
-above matches that order. No workflow change was needed for this phase.
+**Packaging verification (updated 2027-01-01, M147).** `release.yml` builds
+the Windows and Linux archives, the universal2 macOS DMG, the AppImage and the
+Windows setup. It runs the packaged and installer smokes plus the macOS DMG
+smoke, and collects the
+`*.zip`/`*.tar.gz`/`*.dmg`/`*.AppImage`/`*.exe` sha256 sums into
+`checksums-sha256.txt` on the draft release. `ci.yml` also builds and smokes
+the macOS bundle on pull requests and uploads it as the `macos-bundle`
+artifact, so packaging regressions do not wait for a tag.
 
 **AppImage catalog permissions (2026-12-17, M191).** `build-appimage.sh`
 normalizes the AppDir to 0755 directories, 0644 regular files and 0755

@@ -73,6 +73,7 @@ fn the_mock_reports_honest_default_capabilities() {
     assert!(caps.create_database);
     assert!(caps.alter_table);
     assert!(!caps.atomic_batch, "the mock applies batches one by one");
+    assert!(caps.save_as, "the mock records unencrypted copies");
     assert!(!caps.passwords, "the mock ignores passwords");
     assert_eq!(caps.autonumber, Support::No);
     assert_eq!(caps.relationships, Support::Yes);
@@ -127,6 +128,7 @@ fn capabilities_serialize_deterministically_over_the_wire() {
     caps.triggers = Support::No;
     let json = serde_json::to_value(caps).expect("capabilities serialize");
     assert_eq!(json["write_rows"], serde_json::json!(true));
+    assert_eq!(json["save_as"], serde_json::json!(true));
     assert_eq!(json["relationships"], serde_json::json!("read_only"));
     assert_eq!(json["triggers"], serde_json::json!("no"));
     let round: DriverCapabilities = serde_json::from_value(json).expect("round trip");

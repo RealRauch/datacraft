@@ -63,6 +63,7 @@ fn the_sqlite_driver_reports_its_writable_capabilities() {
     );
     assert!(caps.rename_table, "native ALTER TABLE RENAME");
     assert!(caps.atomic_batch, "batches apply in one transaction (H61)");
+    assert!(caps.save_as, "an unencrypted separate copy is available");
     assert!(!caps.passwords, "SQLite has no database password");
     assert_eq!(caps.autonumber, Support::Yes);
     assert_eq!(caps.relationships, Support::Yes);
@@ -90,10 +91,13 @@ fn a_read_only_sqlite_file_reports_read_only_capabilities() {
     let caps = port.capabilities();
     assert!(caps.read_tables);
     assert!(caps.create_database, "creation is session-independent");
+    assert!(caps.save_as, "a separate copy remains available");
     assert!(!caps.write_rows);
     assert!(!caps.create_table);
     assert!(!caps.drop_table);
     assert!(!caps.rename_table);
+    assert!(!caps.atomic_batch);
+    assert_eq!(caps.relationships, Support::ReadOnly);
     assert!(
         !caps.alter_table,
         "the alter capability rides the write session state (108.1)"
@@ -111,6 +115,35 @@ fn a_read_only_sqlite_file_reports_read_only_capabilities() {
         .read_rows("notes", RowRange { start: 0, len: 10 })
         .expect("reads still work");
     assert_eq!(error.len(), 1);
+
+    let before = std::fs::read(&scratch.0).expect("read the source");
+    let encrypted = scratch_path("encrypted.sqlite");
+    let error = port
+        .save_as(&encrypted, Some("secret"))
+        .expect_err("SQLite copies cannot be password-protected");
+    assert!(matches!(error, PortError::Unsupported { .. }), "{error:?}");
+    assert!(!encrypted.exists());
+
+    let copy = scratch_path("copy.sqlite");
+    let _ = std::fs::remove_file(&copy);
+    port.save_as(&copy, None)
+        .expect("save an unencrypted separate copy");
+    assert_eq!(
+        before,
+        std::fs::read(&scratch.0).expect("re-read the source"),
+        "save-as leaves the read-only source byte-identical"
+    );
+    let mut saved = SqlitePort::new();
+    saved.open(&copy, None).expect("open the saved copy");
+    assert!(saved.capabilities().write_rows);
+    saved
+        .insert_row(
+            "notes",
+            &[FieldValue::Null, FieldValue::Text("copy".to_owned())],
+        )
+        .expect("the separate copy is writable");
+    saved.close();
+    let _ = std::fs::remove_file(copy);
 
     let mut perms = std::fs::metadata(&scratch.0)
         .expect("metadata")

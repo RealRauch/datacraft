@@ -3,8 +3,8 @@
 //! gate.
 //!
 //! The reference set is `full`, then the read-only shapes subtract:
-//! Jet3 sessions, Access-locked sessions and sources whose protection
-//! compact cannot reproduce (step 95.2, M126).
+//! Jet3 sessions, Access-locked sessions, read-only files and sources
+//! whose protection compact cannot reproduce (step 95.2, M126).
 
 use datacraft_core::port::{DriverCapabilities, Support};
 
@@ -15,6 +15,7 @@ use super::Jet4Port;
 pub(crate) fn capabilities(port: &Jet4Port) -> DriverCapabilities {
     let mut caps = DriverCapabilities::full();
     caps.atomic_batch = true; // batches apply in one writer session
+    caps.save_as = port.lock_file.is_none() && port.opened_format() != Some(FormatVersion::Jet3);
     caps.passwords = true;
     caps.relationships = Support::Yes;
     caps.autonumber = Support::Yes; // LongInteger; ReplicationId answers Unsupported
@@ -35,22 +36,24 @@ pub(crate) fn capabilities(port: &Jet4Port) -> DriverCapabilities {
         caps.create_table = false;
         caps.drop_table = false;
         caps.alter_table = false;
+        caps.rename_table = false;
         caps.atomic_batch = false;
         caps.autonumber = Support::No;
+        caps.relationships = Support::ReadOnly;
         caps.compact = Support::No;
     }
-    if port.lock_file.is_some() {
-        // A sibling Access lock file means Access may hold the database
-        // open — read-only co-existence (step 53.1, item M59), the Jet3
-        // read-only shape. DataCraft never creates or deletes lock files;
-        // closing Access and removing the file restores the write session
-        // on the next open.
+    if port.read_only() {
+        // Access lock files and read-only files share the in-place write
+        // refusal. An ordinary read-only file keeps `save_as` so a separate
+        // writable copy remains available (M147).
         caps.write_rows = false;
         caps.create_table = false;
         caps.drop_table = false;
         caps.alter_table = false;
+        caps.rename_table = false;
         caps.atomic_batch = false;
         caps.autonumber = Support::No;
+        caps.relationships = Support::ReadOnly;
         caps.compact = Support::No;
     }
     caps

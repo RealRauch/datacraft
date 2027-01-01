@@ -60,6 +60,8 @@ pub struct Jet4Port {
     /// Access may hold the database open, so the session downgrades to
     /// read-only. DataCraft never creates or deletes lock files.
     lock_file: Option<PathBuf>,
+    /// Whether the file itself was read-only at open (M147 bundled samples).
+    read_only_file: bool,
     /// File facts and the bounded health verdict (phase 95, step 95.1).
     facts: SourceFacts,
     /// Test-only shared page-read counter, adopted by the reader on open.
@@ -169,6 +171,7 @@ impl datacraft_core::port::DriverPort for Jet4Port {
         self.reader = Some(Rc::new(reader));
         self.path = Some(path.to_path_buf());
         self.lock_file = crate::port_lock::detect_lock_file(path);
+        self.read_only_file = read_only::is_read_only_file(path);
         self.facts = crate::port_health::inspect(self.reader.as_ref().expect("just assigned"));
         Ok(OpenedDatabase {
             name,
@@ -194,6 +197,7 @@ impl datacraft_core::port::DriverPort for Jet4Port {
         self.vba_error = None;
         self.path = None;
         self.lock_file = None;
+        self.read_only_file = false;
         self.facts = SourceFacts::default();
     }
 }
@@ -429,6 +433,7 @@ mod caps;
 mod cascades;
 mod compact;
 mod password;
+mod read_only;
 mod reads;
 mod relationships;
 mod rows;

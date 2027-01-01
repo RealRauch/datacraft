@@ -86,6 +86,9 @@ pub struct DriverCapabilities {
     /// A batch via `write_row_ops` applies atomically — either every
     /// operation lands or none does.
     pub atomic_batch: bool,
+    /// The open database can be written to a separate file (`save_as`).
+    #[serde(default)]
+    pub save_as: bool,
     /// The source honours database passwords on open.
     pub passwords: bool,
     /// Engine-assigned AutoNumber columns are modelled.
@@ -124,6 +127,7 @@ impl DriverCapabilities {
             compact: Support::No,
             native_sql: Support::No,
             atomic_batch: false,
+            save_as: false,
             passwords: false,
             autonumber: Support::No,
             relationships: Support::No,
@@ -153,6 +157,7 @@ impl DriverCapabilities {
             compact: Support::Yes,
             native_sql: Support::No,
             atomic_batch: false,
+            save_as: true,
             passwords: true,
             autonumber: Support::No,
             relationships: Support::Yes,

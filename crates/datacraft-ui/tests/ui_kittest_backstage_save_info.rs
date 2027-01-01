@@ -159,3 +159,46 @@ fn the_compact_affordance_is_disabled_with_the_reason() {
         "the affordance is honest about the restriction"
     );
 }
+
+#[test]
+fn save_as_without_password_support_keeps_only_unencrypted_copies_available() {
+    let mut port = MockPort::new();
+    port.with_capabilities(DriverCapabilities {
+        passwords: false,
+        save_as: true,
+        ..DriverCapabilities::full()
+    });
+    let mut app = App::new(Box::new(port));
+    app.dispatch(Command::OpenDatabase {
+        path: "shop.mdb".into(),
+        password: None,
+        source: None,
+    });
+    app.shell.backstage_page = BackstagePage::Save;
+    app.shell.save_as_path = "copy.mdb".to_owned();
+    app.shell.change_password = "secret".to_owned();
+    let mut harness = backstage_harness(app);
+    harness.run();
+
+    assert!(
+        !harness
+            .get_by_label("Save Copy")
+            .accesskit_node()
+            .is_disabled(),
+        "an unencrypted copy remains available"
+    );
+    assert!(
+        harness
+            .get_by_label("Protect with a password")
+            .accesskit_node()
+            .is_disabled(),
+        "the password option is disabled without password support"
+    );
+    assert!(
+        harness
+            .get_by_label("Change Password")
+            .accesskit_node()
+            .is_disabled(),
+        "password changes remain independently gated"
+    );
+}

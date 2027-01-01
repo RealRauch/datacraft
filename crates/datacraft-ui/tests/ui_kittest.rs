@@ -437,13 +437,27 @@ fn backstage_change_password_dispatches_the_command() {
 
 #[test]
 fn backstage_password_controls_gate_on_the_capability() {
-    let mut app = mock_app();
+    let mut port = MockPort::with_tables(vec![customers()]);
+    let mut caps = DriverCapabilities::full();
+    caps.passwords = false;
+    caps.save_as = false;
+    port.with_capabilities(caps);
+    let mut app = App::new(Box::new(port));
+    app.dispatch(Command::OpenDatabase {
+        path: "shop.mdb".into(),
+        password: None,
+        source: None,
+    });
     app.shell.backstage_page = datacraft_ui::backstage::BackstagePage::Save;
     let mut harness = backstage_harness(app);
     harness.run();
     let dump = tree_dump(&harness);
     assert!(
         dump.contains("the open source has no database passwords"),
+        "{dump}"
+    );
+    assert!(
+        dump.contains("the open source does not support this action"),
         "{dump}"
     );
     assert!(dump.contains("Button|Save Copy| disabled"), "{dump}");

@@ -6,7 +6,9 @@ name: Release
 # CSV directory through the packaged CLI (the bundled driver set proves
 # itself inside the artifact) and collects sha256 checksums. Linux also ships
 # a single-file AppImage (phase 123, M145), built on the ubuntu-22.04 glibc
-# baseline. On a v* tag the archives land on a draft GitHub release;
+# baseline. macOS ships a universal2 DataCraft.app in a DMG (M147), with
+# read-only bundled samples and separate-file Save As smoke coverage. On a v*
+# tag the archives land on a draft GitHub release;
 # publishing it is the human gate defined in docs/PLAYBOOK.md §9.
 
 on:
@@ -39,7 +41,16 @@ jobs:
       # system SQLite package is needed on any runner. The MCP endpoint is
       # its own binary crate since phase 31.3.
       - name: Build release binaries
+        if: runner.os != 'macOS'
         run: cargo build --release -p datacraft-ui -p datacraft-cli -p datacraft-mcp
+
+      - name: Build universal2 release binaries (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release --target aarch64-apple-darwin -p datacraft-ui -p datacraft-cli -p datacraft-mcp
+          cargo build --release --target x86_64-apple-darwin -p datacraft-ui -p datacraft-cli -p datacraft-mcp
 
       - name: Package binaries, samples and notices
         shell: bash
@@ -61,6 +72,13 @@ jobs:
           exe=""
           if [ "${RUNNER_OS:-}" = "Windows" ]; then exe=".exe"; fi
 
+          if [ "${RUNNER_OS:-}" = "macOS" ]; then
+            bash packaging/macos/build-bundle.sh "$version" dist
+            echo "RELEASE_NAME=datacraft-${version}-universal2" >> "$GITHUB_ENV"
+            echo "RELEASE_VERSION=${version}" >> "$GITHUB_ENV"
+            exit 0
+          fi
+
           mkdir -p "dist/${name}"
           for bin in datacraft datacraft-cli datacraft-mcp; do
             cp "target/release/${bin}${exe}" "dist/${name}/"
@@ -79,6 +97,7 @@ jobs:
           echo "RELEASE_VERSION=${version}" >> "$GITHUB_ENV"
 
       - name: Smoke the packaged artifact (Jet fixture, samples demo, CSV directory)
+        if: runner.os != 'macOS'
         shell: bash
         run: |
           set -euo pipefail
@@ -124,6 +143,11 @@ jobs:
           printf 'id,name\n1,Ada\n' > "${workdir}/csvdb/people.csv"
           printf 'person_id,city\n1,Berlin\n' > "${workdir}/csvdb/cities.csv"
           assert_open "csv-directory" "${workdir}/csvdb"
+
+      - name: Smoke the macOS bundle and DMG
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash packaging/macos/smoke-bundle.sh "dist/datacraft-$RELEASE_VERSION-universal2.dmg"
 
       - name: Build and smoke the AppImage (Linux)
         if: runner.os == 'Linux'
@@ -217,11 +241,17 @@ jobs:
           name: release-windows-setup
           path: dist/*-setup.exe
       - name: Upload archive (tar.gz)
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.os }}
           path: dist/*.tar.gz
+      - name: Upload macOS DMG
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/*.dmg
       - name: Upload AppImage
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
@@ -243,7 +273,7 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          sha256sum $(ls | grep -E '\.(zip|tar\.gz|AppImage|exe)$' | sort) > checksums-sha256.txt
+          sha256sum $(ls | grep -E '\.(zip|tar\.gz|AppImage|exe|dmg)$' | sort) > checksums-sha256.txt
           cat checksums-sha256.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -252,6 +282,7 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
             dist/*.AppImage
+            dist/*.dmg
             dist/*-setup.exe
             dist/checksums-sha256.txt
 

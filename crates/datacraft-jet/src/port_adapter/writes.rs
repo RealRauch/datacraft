@@ -79,8 +79,8 @@ impl Jet4Port {
         op: impl FnOnce(&mut Jet4Writer) -> Result<T, StorageError>,
         refresh_catalog: bool,
     ) -> Result<T, PortError> {
-        if self.lock_file.is_some() {
-            return Err(self.locked_error());
+        if let Some(error) = self.write_refusal() {
+            return Err(error);
         }
         let path = self.path.clone().ok_or_else(no_database)?;
         let (reader_rc, encryption, header_info) = {

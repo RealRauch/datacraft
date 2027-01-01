@@ -9,7 +9,7 @@ choose the source build at the end.
 
 ## What you can download
 
-Every release page carries the same four kinds of file:
+Every release page carries these files:
 
 | Your system | File | What it is |
 | --- | --- | --- |
@@ -17,15 +17,17 @@ Every release page carries the same four kinds of file:
 | Windows | `datacraft-<version>-setup.exe` | Per-user installer with Start Menu and uninstall entry |
 | Linux | `datacraft-<version>-x86_64-unknown-linux-gnu.tar.gz` | Portable folder; unpack and run |
 | Linux | `datacraft-<version>-x86_64.AppImage` | One file; make it executable and run |
-| macOS | `datacraft-<version>-aarch64-apple-darwin.tar.gz` | Apple Silicon; Intel Macs build from source |
+| macOS | `datacraft-<version>-universal2.dmg` | Apple Silicon and Intel app; drag it to Applications |
 | All | `checksums-sha256.txt` | One SHA-256 line per file |
 
-Every archive and image contains the desktop shell (`datacraft`), the CLI
+Every package contains the desktop shell (`datacraft`), the CLI
 (`datacraft-cli`), the MCP endpoint (`datacraft-mcp`), the sample databases
-under `samples/` and the third-party notices.
+and the third-party notices. Portable archives keep samples under `samples/`;
+the macOS app keeps them under `Contents/Resources/samples`.
 
-The current artifacts are **unsigned**. The first-run warnings are described
-per system below; they are a property of the download, not of your machine.
+The current artifacts have no platform code-signing identity. The first-run
+warnings are described per system below; they are a property of the download,
+not of your machine.
 
 ## Windows
 
@@ -115,22 +117,25 @@ reported as missing, which is expected.
 
 ## macOS
 
-The current archive is built for Apple Silicon. On an Intel Mac, use the
-source build below — a universal build is planned but not shipped yet.
+Open `datacraft-<version>-universal2.dmg` and drag **DataCraft.app** to the
+**Applications** link in the image, then eject the image. The universal binary
+runs on Apple Silicon and Intel Macs with macOS 11 or newer. The app contains
+the desktop shell, CLI, MCP endpoint, notices and samples; no separate folder
+needs to stay beside it.
+
+The app is ad-hoc signed but not Developer ID signed or notarised. If
+Gatekeeper refuses it, first verify the checksum, then allow it once under
+**System Settings → Privacy & Security → Open Anyway**. On macOS 15 the
+right-click bypass is not reliable. You can instead remove the quarantine
+attribute once:
 
 ```bash
-tar -xzf datacraft-<version>-aarch64-apple-darwin.tar.gz
-cd datacraft-<version>-aarch64-apple-darwin
-./datacraft
+xattr -dr com.apple.quarantine /Applications/DataCraft.app
 ```
 
-The archive is a plain binary, not a notarised `.app` bundle, so macOS's
-application-approval flow does not run. If your Mac refuses the downloaded
-binary, remove the quarantine attribute once:
-
-```bash
-xattr -d com.apple.quarantine ./datacraft
-```
+Bundled samples are read-only, so opening one never changes the app. Use
+**File > Save > Save a Copy** to write your changes to a separate writable
+database file.
 
 ## Build from source
 
@@ -172,15 +177,16 @@ interface; it resets no data.
 
 ## Updating and uninstalling
 
-To update, replace the portable folder with the new one, or run the newer
-installer over the installed version — your databases and `ui.json` are not
-touched. The project is pre-1.0; read the release notes before a minor
-upgrade.
+To update, replace the portable folder or `DataCraft.app` with the new one,
+or run the newer installer over the installed version — your databases and
+`ui.json` are not touched. The project is pre-1.0; read the release notes
+before a minor upgrade.
 
 On Windows, uninstall through **Apps & Features** (or the Start Menu
-entry's **Uninstall**). On the other systems, delete the folder. Neither
-route removes a database you created; only the program files and, on
-Windows, the installer's Start Menu and `PATH` entries go away.
+entry's **Uninstall**). On macOS, delete `DataCraft.app` from Applications;
+on Linux, delete the portable folder or AppImage. No route removes a database
+you created; only the program files and, on Windows, the installer's Start
+Menu and `PATH` entries go away.
 
 ## When something refuses
 
@@ -189,11 +195,12 @@ Windows, the installer's Start Menu and `PATH` entries go away.
   documented "Run anyway" path. Never continue with a hash mismatch.
 - **The AppImage does not start.** Install `libfuse2`, or use
   `--appimage-extract-and-run`.
-- **The macOS binary is refused.** Use the quarantine command above; on an
-  Intel Mac, build from source.
+- **The macOS app is refused.** Verify its checksum, then use **Open Anyway**
+  or the quarantine command above. The universal2 app already includes Intel
+  Macs; no source build is needed.
 - **The window opens but no sample appears.** The portable build needs its
-  `samples/` folder beside the binary; the installer and the AppImage carry
-  it already.
+  `samples/` folder beside the binary; the installer, AppImage and macOS app
+  carry it already.
 
 The verified set of formats and paths — and what DataCraft deliberately does
 not do — is the

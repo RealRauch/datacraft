@@ -51,12 +51,13 @@ macOS and Linux.*
 
 ## Download and install
 
-Prebuilt archives for Windows, macOS and Linux are on the
+Prebuilt packages for Windows, macOS and Linux are on the
 [releases page](https://github.com/RealRauch/datacraft/releases/latest).
-Each archive carries the desktop shell (`datacraft`), the CLI
+Each package carries the desktop shell (`datacraft`), the CLI
 (`datacraft-cli`), the MCP endpoint (`datacraft-mcp`), the sample
-databases and the third-party notices. Unpack it and run the binary - no
-Rust toolchain needed. The same page carries the `checksums-sha256.txt`.
+databases and the third-party notices. Unpack or install it and run
+DataCraft - no Rust toolchain needed. The same page carries the
+`checksums-sha256.txt`.
 
 Linux also ships `datacraft-<version>-x86_64.AppImage`, a single-file
 artifact built on the Ubuntu 22.04 glibc baseline: make it executable and
@@ -72,13 +73,15 @@ desktop binary reads no path arguments. The installer is **unsigned**, like
 every current DataCraft artifact: on first run Windows SmartScreen shows the
 "unrecognized app" warning — choose *More info* → *Run anyway*.
 
-The macOS archive is a plain binary, not a `.app` bundle (the `.app`/`.dmg`
-is deliberately deferred until notarisation is available): it is also
-unsigned, so a quarantined binary can be refused by Gatekeeper — clear the
-quarantine with `xattr -d com.apple.quarantine ./datacraft` or allow it under
-System Settings → Privacy & Security → Open Anyway. The archive is Apple
-Silicon (arm64); Intel Macs build from source. The Linux AppImage shows no
-such prompt.
+macOS also ships `datacraft-<version>-universal2.dmg` for Apple Silicon and
+Intel Macs: open the image and drag **DataCraft.app** to **Applications**.
+The app carries the desktop shell, CLI, MCP endpoint, notices and read-only
+samples; **Save a Copy** writes a modified sample as a separate writable file.
+The app is ad-hoc signed but has no Developer ID signature or notarisation, so
+Gatekeeper can refuse it. After verifying the checksum, allow it once under
+System Settings → Privacy & Security → Open Anyway, or clear the quarantine
+with `xattr -dr com.apple.quarantine /Applications/DataCraft.app`. The Linux
+AppImage shows no such prompt.
 
 From source (Rust 1.98+, pinned in `rust-toolchain.toml`; rustup installs
 it automatically on build):

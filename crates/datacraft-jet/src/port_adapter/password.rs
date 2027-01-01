@@ -48,10 +48,8 @@ pub(crate) fn change_password(
     port: &mut Jet4Port,
     new_password: Option<&str>,
 ) -> Result<(), PortError> {
-    if port.lock_file.is_some() {
-        // Rewrites the open file — impossible while Access may hold it
-        // (step 53.1, item M59).
-        return Err(port.locked_error());
+    if let Some(error) = port.write_refusal() {
+        return Err(error);
     }
     let path = port.path.clone().ok_or_else(no_database)?;
     let (header, decrypted) = {

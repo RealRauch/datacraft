@@ -1,10 +1,11 @@
 //! Save-As and password-change dispatch (step 27.2, item M14).
 //!
-//! The commands are ordinary bus commands: capability-gated on the
-//! driver's `passwords` surface, validated (an empty password is
-//! ambiguous and refused), and observable through dedicated events. The
-//! original database stays open and untouched. The real Jet4 round-trip
-//! lives in the storage suite; this suite pins the core contract.
+//! The commands are ordinary bus commands: Save As is gated on `save_as`,
+//! password protection and password changes on `passwords`, and both are
+//! validated (an empty password is ambiguous and refused) and observable
+//! through dedicated events. The original database stays open and untouched.
+//! The real Jet4 round-trip lives in the storage suite; this suite pins the
+//! core contract.
 
 use std::path::PathBuf;
 
@@ -108,14 +109,29 @@ fn change_password_is_an_ordinary_bus_command() {
 }
 
 #[test]
-fn both_commands_gate_on_the_passwords_capability() {
+fn save_as_and_password_change_gate_independently() {
     let mut caps = DriverCapabilities::full();
     caps.passwords = false;
+    caps.save_as = true;
     let mut core = core_with(caps);
 
     let events = core.dispatch(Command::SaveDatabaseAs {
         path: PathBuf::from("copy.mdb"),
         password: None,
+    });
+    assert!(
+        matches!(
+            events.first(),
+            Some(Event::DatabaseSavedAs {
+                encrypted: false,
+                ..
+            })
+        ),
+        "an unencrypted copy does not require password support: {events:?}"
+    );
+    let events = core.dispatch(Command::SaveDatabaseAs {
+        path: PathBuf::from("encrypted.mdb"),
+        password: Some("secret".to_owned()),
     });
     let reason = event_reason(&events);
     assert!(
@@ -131,6 +147,16 @@ fn both_commands_gate_on_the_passwords_capability() {
         reason.contains("cannot change database passwords"),
         "{reason}"
     );
+
+    let mut caps = DriverCapabilities::full();
+    caps.save_as = false;
+    let mut core = core_with(caps);
+    let events = core.dispatch(Command::SaveDatabaseAs {
+        path: PathBuf::from("copy.mdb"),
+        password: None,
+    });
+    let reason = event_reason(&events);
+    assert!(reason.contains("cannot save a database copy"), "{reason}");
 }
 
 #[test]

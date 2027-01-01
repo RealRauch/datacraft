@@ -50,6 +50,7 @@ fn restricted_capabilities_disable_the_matching_affordances() {
     caps.write_rows = false;
     caps.relationships = Support::No;
     caps.passwords = false;
+    caps.save_as = false;
     let core = core_with(caps);
     let db = core.inspect().database.expect("database open");
     assert_eq!(
@@ -97,7 +98,7 @@ fn restricted_capabilities_disable_the_matching_affordances() {
             ),
             (
                 "backstage.save_as".to_owned(),
-                datacraft_core::availability::DisabledReason::NoPasswords,
+                datacraft_core::availability::DisabledReason::NoSaveAs,
             ),
             (
                 "backstage.change_password".to_owned(),
@@ -182,6 +183,10 @@ fn disabled_reasons_serialize_stable_on_the_wire() {
     assert_eq!(
         serde_json::to_value(DisabledReason::NoPasswords).expect("serialize"),
         serde_json::json!("no_passwords")
+    );
+    assert_eq!(
+        serde_json::to_value(DisabledReason::NoSaveAs).expect("serialize"),
+        serde_json::json!("no_save_as")
     );
     assert_eq!(
         serde_json::to_value(DisabledReason::AlterTables).expect("serialize"),

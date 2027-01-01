@@ -242,3 +242,75 @@ fn an_accdb_lock_file_is_detected_by_its_own_extension() {
     assert!(!caps.alter_table);
     assert_eq!(caps.autonumber, Support::No);
 }
+
+#[test]
+fn a_read_only_jet4_file_refuses_in_place_writes_but_save_as_writes_a_writable_copy() {
+    let dir = std::env::temp_dir().join(format!("datacraft-readonly-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create the scratch dir");
+    let source = dir.join("sample.mdb");
+    std::fs::copy(fixture("testV2000.mdb"), &source).expect("copy the fixture");
+    let mut permissions = std::fs::metadata(&source)
+        .expect("source metadata")
+        .permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&source, permissions).expect("mark the source read-only");
+    let before = std::fs::read(&source).expect("read the source");
+
+    let mut port = Jet4Port::new();
+    port.open(&source, None).expect("open the read-only source");
+    let caps = port.capabilities();
+    assert!(caps.read_tables);
+    assert!(caps.save_as, "a separate copy remains available");
+    assert!(caps.passwords);
+    assert!(!caps.write_rows);
+    assert!(!caps.create_table);
+    assert!(!caps.drop_table);
+    assert!(!caps.alter_table);
+    assert!(!caps.rename_table);
+    assert!(!caps.atomic_batch);
+    assert_eq!(caps.autonumber, Support::No);
+    assert_eq!(caps.relationships, Support::ReadOnly);
+
+    let first = port
+        .tables()
+        .first()
+        .expect("the fixture catalogues tables")
+        .clone();
+    let null_row = vec![FieldValue::Null; first.fields.len()];
+    let error = port
+        .insert_row(&first.name, &null_row)
+        .expect_err("the read-only source refuses in-place writes");
+    assert!(matches!(error, PortError::Unsupported { .. }), "{error:?}");
+    assert!(error.to_string().contains("read-only"), "{error}");
+    assert_eq!(
+        before,
+        std::fs::read(&source).expect("re-read the source"),
+        "a refused write leaves the bundled sample byte-identical"
+    );
+
+    let copy = dir.join("copy.mdb");
+    port.save_as(&copy, None)
+        .expect("save a separate copy of the read-only source");
+    assert_eq!(
+        before,
+        std::fs::read(&source).expect("re-read the source after save-as"),
+        "save-as never modifies the source"
+    );
+    let mut saved = Jet4Port::new();
+    saved.open(&copy, None).expect("open the saved copy");
+    assert!(saved.capabilities().write_rows);
+    saved
+        .create_table(&any_table())
+        .expect("the separate copy is writable");
+    saved.close();
+    port.close();
+
+    let mut permissions = std::fs::metadata(&source)
+        .expect("source metadata")
+        .permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    std::fs::set_permissions(&source, permissions).expect("restore permissions for cleanup");
+    let _ = std::fs::remove_dir_all(dir);
+}
